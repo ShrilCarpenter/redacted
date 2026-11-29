@@ -29,3 +29,7 @@
 
 - AWS credentials reside exclusively on the backend host (`.env` / IAM role / AWS CLI profile).
 - Never expose `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, or `REDACTED_AUTH_SECRET` to Vite (`VITE_*` variables are forbidden for secrets).
+
+## Model Inference via bedrock-mantle
+
+On the New AWS Experience Free Plan, all per-model inference quotas on `bedrock-runtime` are set to zero. **Redacted** uses the `bedrock-mantle` endpoint (`bedrock-mantle.ap-southeast-2.api.aws`) via the AgentCore Managed Harness `InvokeHarness` API with `apiFormat: "responses"` and `modelId: "openai.gpt-oss-120b"`. AgentCore routes inference through bedrock-mantle internally, bypassing the zero-quota bedrock-runtime limits. The IAM execution role includes `bedrock-mantle:CreateInference` and `bedrock-mantle:CallWithBearerToken` permissions.

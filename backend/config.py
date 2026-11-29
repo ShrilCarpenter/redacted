@@ -54,7 +54,8 @@ class Settings(BaseSettings):
     agentcore_harness_qualifier: str = "DEFAULT"
     agentcore_execution_role_arn: str = ""
 
-    bedrock_model_id: str = "amazon.nova-pro-v1:0"
+    bedrock_model_id: str = "openai.gpt-oss-120b"
+    bedrock_api_format: str = "responses"
     bedrock_guardrail_id: str = ""
     bedrock_guardrail_version: str = "1"
 

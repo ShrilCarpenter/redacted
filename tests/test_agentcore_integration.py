@@ -46,7 +46,7 @@ def test_create_and_invoke_harness_conform_to_botocore_model() -> None:
                 "executionRoleArn": "arn:aws:iam::123456789012:role/RedactedRole",
                 "createdAt": "2026-11-26T00:00:00Z",
                 "updatedAt": "2026-11-26T00:00:00Z",
-                "model": {"bedrockModelConfig": {"modelId": "amazon.nova-pro-v1:0"}},
+                "model": {"bedrockModelConfig": {"modelId": "openai.gpt-oss-120b"}},
                 "systemPrompt": [{"text": "Redacted instructions"}],
                 "tools": build_harness_inline_tools(),
                 "skills": [],
@@ -68,8 +68,8 @@ def test_create_and_invoke_harness_conform_to_botocore_model() -> None:
             "executionRoleArn": "arn:aws:iam::123456789012:role/RedactedRole",
             "model": {
                 "bedrockModelConfig": {
-                    "modelId": "amazon.nova-pro-v1:0",
-                    "apiFormat": "converse_stream",
+                    "modelId": "openai.gpt-oss-120b",
+                    "apiFormat": "responses",
                     "additionalParams": {
                         "guardrailConfig": {
                             "guardrailIdentifier": "gr-abc123",
@@ -90,8 +90,8 @@ def test_create_and_invoke_harness_conform_to_botocore_model() -> None:
             executionRoleArn="arn:aws:iam::123456789012:role/RedactedRole",
             model={
                 "bedrockModelConfig": {
-                    "modelId": "amazon.nova-pro-v1:0",
-                    "apiFormat": "converse_stream",
+                    "modelId": "openai.gpt-oss-120b",
+                    "apiFormat": "responses",
                     "additionalParams": {
                         "guardrailConfig": {
                             "guardrailIdentifier": "gr-abc123",

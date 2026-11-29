@@ -147,7 +147,7 @@ class AgentCoreService:
     def _build_model_config(self) -> Dict[str, Any]:
         bedrock_cfg: Dict[str, Any] = {
             "modelId": settings.bedrock_model_id,
-            "apiFormat": "converse_stream",
+            "apiFormat": settings.bedrock_api_format,
             "temperature": 0.1,
             "maxTokens": 1200,
         }

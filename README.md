@@ -116,7 +116,7 @@ Open `http://localhost:5173` in your browser.
 
 ### Prerequisites
 1. Configure AWS credentials (`aws login --profile redacted --region ap-southeast-2`) in your project's selected Region (`ap-southeast-2` / Asia Pacific (Sydney)).
-2. Amazon Bedrock on-demand access for `amazon.nova-pro-v1:0` in `ap-southeast-2` works out of the box on the New AWS Experience Free Plan. (To use `au.anthropic.claude-sonnet-4-5-20250929-v1:0` instead, complete the one-time Anthropic use-case form in the Amazon Bedrock console and pass `--model-id au.anthropic.claude-sonnet-4-5-20250929-v1:0`.)
+2. Amazon Bedrock on-demand access via **bedrock-mantle** (Responses API) for `openai.gpt-oss-120b` in `ap-southeast-2` works out of the box on the New AWS Experience Free Plan — no Marketplace form required. (Alternative faster model: `openai.gpt-oss-20b`. To use Claude instead, complete the one-time Anthropic use-case form in the Amazon Bedrock console.)
 3. Ensure your deploying principal has permissions to create S3 buckets, IAM roles/inline policies, Lambda functions, Bedrock Guardrails, CloudWatch log groups, and AgentCore Harnesses (`bedrock-agentcore:CreateHarness`, `bedrock-agentcore:CreateAgentRuntime`, `bedrock-agentcore:CreateMemory`, `iam:PassRole`).
 
 ### Deploy All AWS Resources & Managed Harness

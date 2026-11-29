@@ -3,8 +3,8 @@
   "executionRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/RedactedAgentCoreHarnessExecutionRole",
   "model": {
     "bedrockModelConfig": {
-      "modelId": "amazon.nova-pro-v1:0",
-      "apiFormat": "converse_stream",
+      "modelId": "openai.gpt-oss-120b",
+      "apiFormat": "responses",
       "temperature": 0.1,
       "maxTokens": 1200,
       "additionalParams": {

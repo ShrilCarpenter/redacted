@@ -112,18 +112,27 @@ def ensure_lambda(lam: Any, function_name: str, role_arn: str, src_path: Path, h
         fn_arn = resp["Configuration"]["FunctionArn"]
         print(f"[Lambda] Updated function: {function_name}")
     except lam.exceptions.ResourceNotFoundException:
-        resp = lam.create_function(
-            FunctionName=function_name,
-            Runtime="python3.12",
-            Role=role_arn,
-            Handler=handler,
-            Code={"ZipFile": zip_bytes},
-            Timeout=15,
-            MemorySize=256,
-            Environment={"Variables": env_vars},
-        )
-        fn_arn = resp["FunctionArn"]
-        print(f"[Lambda] Created function: {function_name}")
+        for attempt in range(6):
+            try:
+                resp = lam.create_function(
+                    FunctionName=function_name,
+                    Runtime="python3.12",
+                    Role=role_arn,
+                    Handler=handler,
+                    Code={"ZipFile": zip_bytes},
+                    Timeout=15,
+                    MemorySize=256,
+                    Environment={"Variables": env_vars},
+                )
+                fn_arn = resp["FunctionArn"]
+                print(f"[Lambda] Created function: {function_name}")
+                break
+            except ClientError as exc:
+                if "cannot be assumed by Lambda" in str(exc) and attempt < 5:
+                    print(f"[Lambda] Waiting for IAM role propagation for {function_name} (attempt {attempt + 1}/5)...")
+                    time.sleep(5)
+                else:
+                    raise
     return fn_arn
 
 

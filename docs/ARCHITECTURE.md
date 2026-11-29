@@ -1,4 +1,4 @@
-# Architecture Documentation — Redacted
+﻿# Architecture Documentation — Redacted
 
 Tagline: **Not everything needs to be known.**
 
@@ -25,7 +25,7 @@ Its central architectural invariant is **authorization before retrieval**: the L
        ├── Firecracker microVM (no S3/EFS mount)
        ├── allowedTools: ONLY @list/search/get_authorized_document + @get_department_compensation_summary
        ├── Explicitly excluded: shell, read, write, edit, file_operations, web_fetch, subagent, browser, code_interpreter
-       ├── Bedrock Model (converse_stream) + guardrailConfig (Amazon Bedrock Guardrails)
+       ├── Bedrock Model (openai.gpt-oss-120b via Responses API) + guardrailConfig (Amazon Bedrock Guardrails)
        └── Lifecycle Hooks (infrastructure/deployment/lambda/harness_hook_validator.py, failureMode="deny")
              ├── beforeInvocation
              ├── beforeToolCall
