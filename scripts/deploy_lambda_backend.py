@@ -248,14 +248,7 @@ def deploy_lambda_function(lambda_client, s3_client, role_arn, zip_path):
     print("Lambda function code and configuration deployed successfully.")
 
 def ensure_function_url(lambda_client):
-    print("Configuring Lambda Function URL with public access and CORS...")
-    cors_config = {
-        "AllowOrigins": ["*"],
-        "AllowMethods": ["GET", "POST"],
-        "AllowHeaders": ["authorization", "content-type", "x-request-id"],
-        "MaxAge": 86400
-    }
-
+    print("Configuring Lambda Function URL with public access (CORS handled by FastAPI)...")
     try:
         resp = lambda_client.get_function_url_config(FunctionName=FUNCTION_NAME)
         function_url = resp["FunctionUrl"]
@@ -263,13 +256,11 @@ def ensure_function_url(lambda_client):
         lambda_client.update_function_url_config(
             FunctionName=FUNCTION_NAME,
             AuthType="NONE",
-            Cors=cors_config
         )
     except lambda_client.exceptions.ResourceNotFoundException:
         resp = lambda_client.create_function_url_config(
             FunctionName=FUNCTION_NAME,
             AuthType="NONE",
-            Cors=cors_config
         )
         function_url = resp["FunctionUrl"]
         print(f"Created Function URL: {function_url}")
