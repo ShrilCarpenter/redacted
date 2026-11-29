@@ -12,6 +12,8 @@ venv/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/.vercel/
+build/
 *.tsbuildinfo
 
 # Environment & Local Secrets

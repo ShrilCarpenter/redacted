@@ -4,6 +4,7 @@
 - **Project Name:** Redacted
 - **Tagline:** Not Everything Needs to Be Known.
 - **Repository:** [https://github.com/ShrilCarpenter/redacted.git](https://github.com/ShrilCarpenter/redacted.git)
+- **Public Backend API (AWS Lambda Function URL, `ap-southeast-2`):** `https://rhjwh7nwwa26id4wd4wohcokmm0vkwxo.lambda-url.ap-southeast-2.on.aws/`
 
 ---
 

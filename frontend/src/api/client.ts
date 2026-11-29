@@ -11,6 +11,7 @@ import type {
 } from '../types'
 
 const TOKEN_KEY = 'redacted_session_token'
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
 
 export function getStoredToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY)
@@ -32,7 +33,8 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${token}`)
   }
 
-  const res = await fetch(path, { ...init, headers })
+  const url = path.startsWith('http') ? path : `${API_BASE}${path}`
+  const res = await fetch(url, { ...init, headers })
   if (!res.ok) {
     let detail = `HTTP ${res.status}`
     try {

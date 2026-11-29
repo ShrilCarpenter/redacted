@@ -12,8 +12,9 @@ def main():
         context = browser.new_context(viewport={"width": 1440, "height": 900})
         page = context.new_page()
 
-        print("Navigating to http://localhost:5173/...")
-        page.goto("http://localhost:5173/", wait_until="networkidle")
+        target_url = os.environ.get("TARGET_URL", "http://localhost:5173/").rstrip("/") + "/"
+        print(f"Navigating to {target_url}...")
+        page.goto(target_url, wait_until="networkidle")
         time.sleep(1)
 
         # 1. Authenticate if modal is visible
@@ -43,6 +44,10 @@ def main():
         time.sleep(2)
 
         # Capture 01: Workspace (both legitimate answer with citations and blocked adversarial response)
+        msgs = page.locator(".chat-bubble-assistant, .aws-card-body").all_inner_texts()
+        print(f"Captured {len(msgs)} workspace message/card blocks.")
+        for idx, m in enumerate(msgs[-4:]):
+            print(f"--- Block {idx} ---\n{m[:300]}")
         ws_path = os.path.join(SCREENSHOTS_DIR, "01_workspace.png")
         page.screenshot(path=ws_path, full_page=True)
         print(f"Saved: {ws_path}")

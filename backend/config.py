@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_HERE = Path(__file__).resolve().parent
+PROJECT_ROOT = _HERE if (_HERE / "data").exists() else _HERE.parent
 DATA_DIR = PROJECT_ROOT / "data" / "documents"
 AGENTCORE_DIR = PROJECT_ROOT / "agentcore"
 INFRA_DIR = PROJECT_ROOT / "infrastructure"
@@ -71,7 +72,7 @@ class Settings(BaseSettings):
 
     redacted_auth_secret: str = "local-dev-ephemeral-signing-key-change-in-prod"
     redacted_audit_db_path: str = str(PROJECT_ROOT / "backend" / "data" / "audit_events.db")
-    redacted_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    redacted_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,*"
     redacted_port: int = 8000
 
     @property

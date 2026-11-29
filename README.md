@@ -8,6 +8,15 @@ An enterprise workplace document assistant built for the AWS Builder Center chal
 
 ---
 
+## Live Public Deployment (Zero-Cost Architecture)
+
+- **Backend API (AWS Lambda Function URL, `ap-southeast-2`):** `https://rhjwh7nwwa26id4wd4wohcokmm0vkwxo.lambda-url.ap-southeast-2.on.aws/`
+  - Wrapped with `Mangum` (`lifespan="off"`), running under least-privilege IAM execution role `RedactedBackendLambdaRole` (`bedrock-agentcore:InvokeHarness`, `bedrock-agentcore:InvokeAgentRuntime`, `bedrock-mantle:CreateInference`, `bedrock:ApplyGuardrail`, `s3:GetObject`, CloudWatch Logs).
+  - Live verified against `redacted_document_assistant-uGYRIUY19R` (Version 3, `READY`): `/api/health`, `/api/auth/login`, `/api/records`, `/api/tests/latest`, and `/api/chat` (both grounded `DOC-HANDBOOK-2026` citation and `[R06, R03]` prompt-injection refusal).
+- **Frontend (Vercel Hobby Plan):** Built with `VITE_API_URL=https://rhjwh7nwwa26id4wd4wohcokmm0vkwxo.lambda-url.ap-southeast-2.on.aws` (`frontend/dist/`).
+
+---
+
 ## Redesigned AWS Builder Center & Cloudscape Interface
 
 The user interface has been redesigned using **AWS Builder Center** as primary visual inspiration combined with the practical interface patterns of the **AWS Cloudscape Design System**:

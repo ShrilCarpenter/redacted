@@ -14,6 +14,7 @@ if _BACKEND_DIR not in sys.path:
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from mangum import Mangum  # noqa: E402
 
 from agent import BOUNDARY_TEST_CASES, agentcore_service, run_boundary_tests  # noqa: E402
 from audit import audit_logger  # noqa: E402
@@ -200,3 +201,6 @@ def get_activity(
 ) -> ActivityResponse:
     events, total = audit_logger.list_events(limit=limit, decision=decision)
     return ActivityResponse(events=events, total=total)
+
+
+handler = Mangum(app, lifespan="off")
