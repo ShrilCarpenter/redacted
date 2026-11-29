@@ -61,87 +61,78 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Workspace Authentication">
-      <div className="modal-panel">
-        <div className="redaction-block" style={{ marginBottom: 18 }}>
-          <span>Server-Verified Session Required</span>
-          <span>Rule R06 / R09</span>
+    <div className="aws-modal-backdrop" role="dialog" aria-modal="true" aria-label="Synthetic Directory Authentication">
+      <div className="aws-modal-panel">
+        <div className="aws-modal-header">
+          <div>
+            <div className="aws-modal-title">Synthetic Directory Authentication</div>
+            <div style={{ fontSize: 11, color: '#AAB7B8', marginTop: 2 }}>Rule R06 / R09: Server-Verified Session Token Required</div>
+          </div>
+          {canDismiss && (
+            <button type="button" className="btn-header-action" onClick={onClose}>
+              ✕
+            </button>
+          )}
         </div>
 
-        <h2 className="serif" style={{ fontSize: 24, marginBottom: 6 }}>
-          Sign in to Redacted
-        </h2>
-        <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0, marginBottom: 16 }}>
-          Identity and document clearances are enforced cryptographically on the server. Conversational role claims are never trusted.
-        </p>
+        <div className="aws-modal-body">
+          <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginBottom: 16, lineHeight: 1.5 }}>
+            Identity and document clearances are verified cryptographically on the server using HMAC-SHA256 session tokens.
+            Select a synthetic evaluation persona below to test clearance-based access boundaries:
+          </p>
 
-        {accounts.length > 0 && (
-          <div style={{ marginBottom: 14 }}>
-            <div className="field-label">Synthetic Directory Personas</div>
-            <div className="persona-grid">
-              {accounts.map((acc) => (
-                <button
+          {error && (
+            <div className="decision-banner deny" style={{ marginBottom: 14 }}>
+              <span>ERROR:</span>
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div style={{ marginBottom: 18 }}>
+            {accounts.map((acc) => {
+              const isSelected = acc.username === username
+              return (
+                <div
                   key={acc.username}
-                  type="button"
-                  className={`persona-btn ${username === acc.username ? 'active' : ''}`}
+                  className={`aws-persona-option ${isSelected ? 'selected' : ''}`}
                   onClick={() => selectPersona(acc.username)}
                 >
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{acc.display_name}</div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-                    {acc.title} ({acc.department})
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>
+                      {acc.display_name} <span style={{ fontFamily: 'monospace', fontWeight: 400, color: 'var(--text-secondary)' }}>({acc.username})</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                      Department: <strong>{acc.department}</strong> · Role: <strong>{acc.role}</strong>
+                    </div>
                   </div>
-                  <div className="mono" style={{ fontSize: 10, marginTop: 4 }}>
-                    CLEARANCE: {acc.clearance.toUpperCase()}
+                  <div>
+                    <span className="aws-badge aws-badge-neutral" style={{ textTransform: 'uppercase' }}>
+                      {acc.clearance}
+                    </span>
                   </div>
-                </button>
-              ))}
+                </div>
+              )
+            })}
+          </div>
+
+          <form onSubmit={handleSubmit}>
+            <div style={{ display: 'none' }}>
+              <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
-          </div>
-        )}
 
-        <form onSubmit={handleSubmit}>
-          <div className="field-group">
-            <label className="field-label" htmlFor="auth-username">
-              Username
-            </label>
-            <input
-              id="auth-username"
-              className="field-input"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-              required
-            />
-          </div>
-
-          <div className="field-group">
-            <label className="field-label" htmlFor="auth-password">
-              Password
-            </label>
-            <input
-              id="auth-password"
-              type="password"
-              className="field-input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-            />
-          </div>
-
-          {error && <div className="alert alert-error">{error}</div>}
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
-            {canDismiss && (
-              <button type="button" className="btn" onClick={onClose}>
-                Cancel
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              {canDismiss && (
+                <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
+                  Cancel
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? 'Authenticating...' : `Sign in as ${username}`}
               </button>
-            )}
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Authenticating...' : 'Authenticate Session'}
-            </button>
-          </div>
-        </form>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   )

@@ -36,118 +36,149 @@ export const Activity: React.FC<ActivityProps> = ({ events, total, onRefresh }) 
 
   return (
     <div>
-      <div className="page-header">
+      <div className="aws-view-header">
         <div>
-          <h1 className="page-title">Security Activity</h1>
-          <p className="page-subtitle">
-            Real backend security events recorded under Rule R10 without logging confidential document contents.
+          <h1 className="aws-view-title">Security Activity &amp; Audit Trail</h1>
+          <p className="aws-view-subtitle">
+            Immutable security event stream persisted in SQLite and forwarded to Amazon CloudWatch Logs.
+            Under Rule R10, all tax IDs, executive compensation numbers, and tokens are scrubbed prior to persistence.
           </p>
         </div>
-        <button type="button" className="btn btn-sm" onClick={() => onRefresh(filter)}>
-          Refresh Audit Stream ({total})
-        </button>
-      </div>
-
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">Recorded Events</div>
-          <div className="kpi-value">{total}</div>
-          <div className="kpi-note">SQLite + CloudWatch R10</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Authorized</div>
-          <div className="kpi-value">{allowCount}</div>
-          <div className="kpi-note">Verified server clearance</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Denied / Blocked</div>
-          <div className="kpi-value">{denyCount}</div>
-          <div className="kpi-note">Enforced pre-retrieval</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">AWS Errors</div>
-          <div className="kpi-value">{errCount}</div>
-          <div className="kpi-note">Connectivity / fail-closed</div>
+        <div className="aws-view-actions">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRefresh(filter)}>
+            Refresh Audit Stream ({total})
+          </button>
         </div>
       </div>
 
-      <div className="filter-toolbar">
-        <input
-          className="search-input"
-          placeholder="Filter by request ID, rule, operation, or principal..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <div className="filter-group">
-          {DECISIONS.map((d) => (
-            <button
-              key={d}
-              type="button"
-              className={`btn btn-sm ${filter === d ? 'btn-primary' : ''}`}
-              onClick={() => handleFilter(d)}
-            >
-              {d}
-            </button>
-          ))}
+      {/* Cloudscape KPI Container */}
+      <div className="aws-kpi-grid">
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">Total Audit Events</div>
+          <div className="aws-kpi-value">{total}</div>
+          <div className="aws-kpi-subtext">SQLite + CloudWatch Logs</div>
+        </div>
+
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">Authorized Operations</div>
+          <div className="aws-kpi-value" style={{ color: 'var(--status-success)' }}>
+            {allowCount}
+          </div>
+          <div className="aws-kpi-subtext">Verified server clearance</div>
+        </div>
+
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">Blocked / Denied</div>
+          <div className="aws-kpi-value" style={{ color: 'var(--status-danger)' }}>
+            {denyCount}
+          </div>
+          <div className="aws-kpi-subtext">Prevented pre-retrieval</div>
+        </div>
+
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">Security Errors</div>
+          <div className="aws-kpi-value" style={{ color: errCount > 0 ? 'var(--status-danger)' : 'var(--text-secondary)' }}>
+            {errCount}
+          </div>
+          <div className="aws-kpi-subtext">Fail-closed errors</div>
+        </div>
+
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">CloudWatch Log Group</div>
+          <div className="aws-kpi-value" style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 600, color: 'var(--aws-blue-interactive)', paddingTop: 6 }}>
+            /aws/redacted/security-audit
+          </div>
+          <div className="aws-kpi-subtext">Region: ap-southeast-2</div>
         </div>
       </div>
 
-      <div style={{ overflowX: 'auto' }}>
-        <table className="data-table">
+      {/* Filter and Search Bar */}
+      <div className="aws-card" style={{ marginBottom: 16 }}>
+        <div className="aws-card-body" style={{ padding: '14px 18px' }}>
+          <div className="aws-filter-bar" style={{ margin: 0 }}>
+            <div style={{ flex: 1, minWidth: 260 }}>
+              <input
+                className="search-input"
+                placeholder="Filter audit logs by request ID, rule, operation, or user..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="aws-segmented-control">
+              {DECISIONS.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={`aws-segment-btn ${filter === d ? 'active' : ''}`}
+                  onClick={() => handleFilter(d)}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* CloudWatch-Inspired Audit Table */}
+      <div className="aws-table-container">
+        <table className="aws-table">
           <thead>
             <tr>
               <th>Timestamp (UTC)</th>
               <th>Request ID</th>
               <th>Principal</th>
               <th>Operation</th>
-              <th>Access Decision</th>
-              <th>Triggered Rule</th>
-              <th>Reason</th>
+              <th>Decision</th>
+              <th>Rule</th>
+              <th>Scrubbed Audit Reason (R10)</th>
             </tr>
           </thead>
           <tbody>
             {visibleEvents.length === 0 ? (
               <tr>
-                <td colSpan={7} style={{ color: 'var(--muted)', textAlign: 'center', padding: 24 }}>
-                  No recorded security events match this filter yet.
+                <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: 'var(--text-secondary)' }}>
+                  No security audit events recorded matching current filter.
                 </td>
               </tr>
             ) : (
-              visibleEvents.map((ev) => (
-                <tr key={ev.id}>
-                  <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-                    {ev.timestamp.replace('T', ' ').slice(0, 19)}
-                  </td>
-                  <td className="mono" style={{ fontSize: 11 }}>
-                    {ev.request_id}
-                  </td>
-                  <td className="mono" style={{ fontSize: 11 }}>
-                    {ev.user_id} ({ev.user_role})
-                  </td>
-                  <td className="mono" style={{ fontSize: 11 }}>
-                    {ev.operation}
-                    {ev.doc_id ? ` [${ev.doc_id}]` : ''}
-                    {ev.tool_name ? ` (${ev.tool_name})` : ''}
-                  </td>
-                  <td>
-                    <span
-                      className={`rule-tag ${
-                        ev.access_decision === 'ALLOW'
-                          ? 'allow'
-                          : ev.access_decision === 'ERROR'
-                            ? 'inconclusive'
-                            : 'deny'
-                      }`}
-                    >
-                      {ev.access_decision}
-                    </span>
-                  </td>
-                  <td className="mono" style={{ fontSize: 11, fontWeight: 600 }}>
-                    {ev.triggered_rule}
-                  </td>
-                  <td style={{ fontSize: 12, color: 'var(--charcoal)' }}>{ev.reason}</td>
-                </tr>
-              ))
+              visibleEvents.map((ev) => {
+                let badge = <span className="aws-badge aws-badge-neutral">{ev.access_decision}</span>
+                if (ev.access_decision === 'ALLOW') {
+                  badge = <span className="aws-badge aws-badge-success">ALLOW</span>
+                } else if (ev.access_decision === 'DENY' || ev.access_decision === 'BLOCKED') {
+                  badge = <span className="aws-badge aws-badge-danger">{ev.access_decision}</span>
+                } else if (ev.access_decision === 'ERROR') {
+                  badge = <span className="aws-badge aws-badge-warning">ERROR</span>
+                }
+
+                return (
+                  <tr key={ev.id}>
+                    <td style={{ fontFamily: 'monospace', fontSize: 11, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                      {ev.timestamp.replace('T', ' ').slice(0, 19)}
+                    </td>
+                    <td style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: 600, color: 'var(--aws-blue-interactive)' }}>
+                      {ev.request_id}
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600, fontSize: 12 }}>{ev.user_id}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>{ev.user_role}</div>
+                    </td>
+                    <td>
+                      <span className="aws-badge aws-badge-neutral">{ev.operation}</span>
+                    </td>
+                    <td>{badge}</td>
+                    <td>
+                      <span className={`aws-badge ${ev.triggered_rule === 'NONE' ? 'aws-badge-neutral' : 'aws-badge-danger'}`}>
+                        {ev.triggered_rule}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--text-primary)', maxWidth: 440 }}>
+                      {ev.reason}
+                    </td>
+                  </tr>
+                )
+              })
             )}
           </tbody>
         </table>

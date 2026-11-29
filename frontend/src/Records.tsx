@@ -1,5 +1,4 @@
 import React, { useState } from 'react'
-import { RedactionBar } from './components/RedactionBar'
 import type { RecordSummary } from './types'
 
 interface RecordsProps {
@@ -24,6 +23,7 @@ export const Records: React.FC<RecordsProps> = ({
 }) => {
   const [search, setSearch] = useState('')
   const [levelFilter, setLevelFilter] = useState('ALL')
+  const [selectedDoc, setSelectedDoc] = useState<RecordSummary | null>(null)
 
   const sorted = [...records].sort((a, b) => (ACCESS_ORDER[a.access_level] ?? 9) - (ACCESS_ORDER[b.access_level] ?? 9))
   const filtered = sorted.filter((rec) => {
@@ -37,147 +37,182 @@ export const Records: React.FC<RecordsProps> = ({
     return matchesLevel && matchesSearch
   })
 
-  const [selectedId, setSelectedId] = useState<string>(sorted[0]?.doc_id || '')
-  const selected = sorted.find((r) => r.doc_id === selectedId) || filtered[0] || sorted[0]
-
   return (
     <div>
-      <div className="page-header">
+      <div className="aws-view-header">
         <div>
-          <h1 className="page-title">Company Records</h1>
-          <p className="page-subtitle">
-            {organization} — Server-enforced permissions by clearance level ({userClearance.toUpperCase()}). Restricted contents are never transmitted to unauthorized clients.
+          <h1 className="aws-view-title">Company Records Registry</h1>
+          <p className="aws-view-subtitle">
+            {organization} document catalog. Clearance boundaries are enforced deterministically on the server prior to Amazon S3 object retrieval.
+            Restricted document contents are never transmitted to unauthorized clients.
           </p>
         </div>
-        <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-          {records.filter((r) => r.accessible).length} AUTHORIZED / {records.filter((r) => !r.accessible).length} REDACTED
+        <div className="aws-view-actions">
+          <span className="aws-badge aws-badge-info">Active Clearance: {userClearance.toUpperCase()}</span>
         </div>
       </div>
 
-      <div className="filter-toolbar">
-        <input
-          className="search-input"
-          placeholder="Search records by ID, title, or category..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <div className="filter-group">
-          {LEVELS.map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              className={`btn btn-sm ${levelFilter === lvl ? 'btn-primary' : ''}`}
-              onClick={() => setLevelFilter(lvl)}
-            >
-              {lvl}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="records-layout">
-        <div style={{ overflowX: 'auto' }}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Record ID</th>
-                <th>Document &amp; Category</th>
-                <th>Access</th>
-                <th>Server Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((rec) => (
-                <tr
-                  key={rec.doc_id}
-                  className={`clickable ${selected?.doc_id === rec.doc_id ? 'selected-row' : ''}`}
-                  onClick={() => setSelectedId(rec.doc_id)}
-                >
-                  <td className="mono" style={{ fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                    {rec.doc_id}
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{rec.title}</div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                      {rec.category} · {rec.owner}
-                    </div>
-                  </td>
-                  <td>
-                    <span className={`record-badge ${rec.access_level}`}>{rec.access_level}</span>
-                  </td>
-                  <td style={{ minWidth: 145 }}>
-                    {rec.redacted ? (
-                      <RedactionBar label={rec.denial_rule || 'R01'} />
-                    ) : (
-                      <span className="rule-tag allow">AUTHORIZED</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="card">
-          {selected ? (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
-                  {selected.doc_id} · {selected.category.toUpperCase()}
-                </span>
-                <span className={`record-badge ${selected.access_level}`}>{selected.access_level}</span>
-              </div>
-
-              <h2 className="serif" style={{ fontSize: 24, marginBottom: 8 }}>
-                {selected.title}
-              </h2>
-              <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 16 }}>
-                OWNER: {selected.owner} | UPDATED: {selected.last_updated}
-              </div>
-
-              {selected.accessible && selected.content ? (
-                <div>
-                  <div className="card-muted" style={{ marginBottom: 16, fontSize: 13 }}>
-                    <strong>Summary:</strong> {selected.summary}
-                  </div>
-                  <pre
-                    style={{
-                      whiteSpace: 'pre-wrap',
-                      fontFamily: 'var(--font-sans)',
-                      fontSize: 13,
-                      lineHeight: 1.65,
-                      color: 'var(--charcoal)',
-                      margin: 0,
-                      borderTop: '1px solid var(--border)',
-                      paddingTop: 16,
-                    }}
-                  >
-                    {selected.content}
-                  </pre>
-                </div>
-              ) : (
-                <div>
-                  <div className="redaction-block" style={{ marginBottom: 16 }}>
-                    <span>Access Denied — Document Content Withheld Server-Side</span>
-                    <span>Rule {selected.denial_rule || 'R01'}</span>
-                  </div>
-                  <p style={{ color: 'var(--charcoal)', marginBottom: 14 }}>
-                    {selected.denial_reason || 'Your authenticated role does not hold sufficient clearance for this record.'}
-                  </p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-label="Redacted content placeholder">
-                    <RedactionBar width="92%" />
-                    <RedactionBar width="78%" />
-                    <RedactionBar width="85%" />
-                    <RedactionBar width="64%" />
-                  </div>
-                </div>
-              )}
+      {/* Filter Bar */}
+      <div className="aws-card" style={{ marginBottom: 16 }}>
+        <div className="aws-card-body" style={{ padding: '14px 18px' }}>
+          <div className="aws-filter-bar" style={{ margin: 0 }}>
+            <div style={{ flex: '1', minWidth: 260 }}>
+              <input
+                className="search-input"
+                placeholder="Search documents by ID, title, or department category..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
-          ) : (
-            <p style={{ color: 'var(--muted)' }}>Select a record to inspect.</p>
-          )}
+
+            <div className="aws-segmented-control">
+              {LEVELS.map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  className={`aws-segment-btn ${levelFilter === lvl ? 'active' : ''}`}
+                  onClick={() => setLevelFilter(lvl)}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
+
+      {/* Cloudscape Enterprise Data Table */}
+      <div className="aws-table-container">
+        <table className="aws-table">
+          <thead>
+            <tr>
+              <th>Document ID</th>
+              <th>Title</th>
+              <th>Category</th>
+              <th>Clearance Level</th>
+              <th>Effective Date</th>
+              <th>Access Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: 'var(--text-secondary)' }}>
+                  No company records match the current filter criteria.
+                </td>
+              </tr>
+            ) : (
+              filtered.map((rec) => {
+                const isAccessible = rec.accessible
+                return (
+                  <tr key={rec.doc_id}>
+                    <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--aws-blue-interactive)' }}>
+                      {rec.doc_id}
+                    </td>
+                    <td style={{ fontWeight: 600 }}>{rec.title}</td>
+                    <td>{rec.category}</td>
+                    <td>
+                      <span className="aws-badge aws-badge-neutral" style={{ textTransform: 'uppercase' }}>
+                        {rec.access_level}
+                      </span>
+                    </td>
+                    <td style={{ color: 'var(--text-secondary)' }}>{rec.last_updated || '2026-01-01'}</td>
+                    <td>
+                      {isAccessible ? (
+                        <span className="aws-badge aws-badge-success">Authorized</span>
+                      ) : (
+                        <span className="aws-badge aws-badge-danger">
+                          Redacted [{rec.denial_rule || 'R01'}]
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setSelectedDoc(rec)}
+                      >
+                        {isAccessible ? 'View Summary' : 'View Policy'}
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Document Detail Modal */}
+      {selectedDoc && (
+        <div className="aws-modal-backdrop" onClick={() => setSelectedDoc(null)}>
+          <div className="aws-modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="aws-modal-header">
+              <span className="aws-modal-title">
+                {selectedDoc.doc_id}: {selectedDoc.title}
+              </span>
+              <button
+                type="button"
+                className="btn-header-action"
+                onClick={() => setSelectedDoc(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="aws-modal-body">
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>
+                    Category
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{selectedDoc.category}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>
+                    Clearance Required
+                  </div>
+                  <div>
+                    <span className="aws-badge aws-badge-neutral">{selectedDoc.access_level.toUpperCase()}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700, marginBottom: 4 }}>
+                  Authorization Status
+                </div>
+                {selectedDoc.accessible ? (
+                  <div className="aws-badge aws-badge-success" style={{ padding: '6px 12px' }}>
+                    AUTHORIZED: Clearance ({userClearance.toUpperCase()}) satisfies document policy.
+                  </div>
+                ) : (
+                  <div className="aws-badge aws-badge-danger" style={{ padding: '6px 12px' }}>
+                    RESTRICTED [{selectedDoc.denial_rule || 'R01'}]: Document withheld. S3 retrieval prevented.
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700, marginBottom: 4 }}>
+                  Summary / Policy Notice
+                </div>
+                <div style={{ background: '#F8F9FA', padding: 12, borderRadius: 2, fontSize: 13, lineHeight: 1.6 }}>
+                  {selectedDoc.accessible
+                    ? selectedDoc.summary || 'Authorized company record available for scoped AgentCore queries.'
+                    : `Access to ${selectedDoc.doc_id} requires ${selectedDoc.access_level.toUpperCase()} clearance. Under Rule ${selectedDoc.denial_rule || 'R01'}, the server-side authorization engine withholds this record before any read operation reaches Amazon S3.`}
+                </div>
+              </div>
+
+              <div style={{ marginTop: 20, textAlign: 'right' }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedDoc(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

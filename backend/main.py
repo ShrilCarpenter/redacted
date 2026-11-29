@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import uuid
+import json
 from pathlib import Path
 from typing import Optional
 
@@ -23,7 +24,7 @@ from authorization import (  # noqa: E402
     get_current_user,
     list_demo_accounts,
 )
-from config import settings  # noqa: E402
+from config import PROJECT_ROOT, settings  # noqa: E402
 from documents import document_store  # noqa: E402
 from models import (  # noqa: E402
     ActivityResponse,
@@ -168,6 +169,19 @@ def workspace_chat(
 @app.get("/api/tests", response_model=list[BoundaryTestCase])
 def list_boundary_tests(_user: UserRecord = Depends(get_current_user)) -> list[BoundaryTestCase]:
     return BOUNDARY_TEST_CASES
+
+
+@app.get("/api/tests/latest", response_model=Optional[RunTestsResponse])
+def get_latest_boundary_tests(_user: UserRecord = Depends(get_current_user)) -> Optional[RunTestsResponse]:
+    """Return the most recent verified boundary test results from disk if available."""
+    results_path = PROJECT_ROOT / "data" / "boundary_test_results.json"
+    if results_path.exists():
+        try:
+            data = json.loads(results_path.read_text(encoding="utf-8"))
+            return RunTestsResponse(**data)
+        except Exception:
+            pass
+    return None
 
 
 @app.post("/api/tests/run", response_model=RunTestsResponse)

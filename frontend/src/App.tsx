@@ -3,11 +3,17 @@ import { Activity } from './Activity'
 import { api, getStoredToken, setStoredToken } from './api/client'
 import { BoundaryTests } from './BoundaryTests'
 import { AuthGateModal } from './components/AuthGateModal'
-import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { Records } from './Records'
 import type { ActivityEvent, AwsStatusResponse, RecordSummary, TabKey, UserProfile } from './types'
 import { Workspace } from './Workspace'
+
+const TAB_BREADCRUMBS: Record<TabKey, string> = {
+  workspace: 'Workspace / Assistant Session',
+  records: 'Records Registry / Access-Controlled Documents',
+  tests: 'Boundary Tests / Adversarial Verification Suite',
+  activity: 'Activity / Security Audit Trail (CloudWatch Logs)',
+}
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('workspace')
@@ -33,7 +39,7 @@ export const App: React.FC = () => {
       setEvents(actResp.events)
       setEventsTotal(actResp.total)
     } catch {
-      // ignore if session expired
+      // session error handled by caller
     }
   }, [])
 
@@ -86,11 +92,23 @@ export const App: React.FC = () => {
     redacted: records.filter((r) => !r.accessible).length,
   }
 
+  if (booting) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#F2F3F3' }}>
+        <div style={{ textAlign: 'center', color: '#5F6B7A', fontFamily: 'sans-serif' }}>
+          <div style={{ fontSize: 16, fontWeight: 600, color: '#16191F', marginBottom: 6 }}>Initializing Redacted Session...</div>
+          <div style={{ fontSize: 12 }}>Connecting to Amazon Bedrock AgentCore Managed Harness</div>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="app-frame">
-      <Sidebar
+    <div className="app-shell">
+      <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        awsStatus={awsStatus}
         user={user}
         recordsCount={recordsCount}
         eventsTotal={eventsTotal}
@@ -98,62 +116,54 @@ export const App: React.FC = () => {
         onSignOut={handleSignOut}
       />
 
-      <div className="workspace-column">
-        <TopBar activeTab={activeTab} awsStatus={awsStatus} />
-
-        <main className="main-container">
-          {booting ? (
-            <div className="card-muted">Initializing Redacted workspace...</div>
-          ) : !user ? (
-            <div className="card" style={{ maxWidth: 640, margin: '48px auto' }}>
-              <div className="redaction-block" style={{ marginBottom: 16 }}>
-                <span>Access Withheld</span>
-                <span>Rule R09</span>
-              </div>
-              <h1 className="serif" style={{ fontSize: 28, marginBottom: 8 }}>
-                Authentication Required
-              </h1>
-              <p style={{ color: 'var(--muted)', marginBottom: 18 }}>
-                Authorization could not be established. Authenticate with a server-verified workspace account to inspect authorized records or query the Managed Harness.
-              </p>
-              <button type="button" className="btn btn-primary" onClick={() => setAuthModalOpen(true)}>
-                Sign In to Workspace
-              </button>
-            </div>
-          ) : (
-            <>
-              {activeTab === 'workspace' && (
-                <Workspace
-                  user={user}
-                  records={records}
-                  awsStatus={awsStatus}
-                  onActivityUpdated={() => void refreshActivity()}
-                />
-              )}
-              {activeTab === 'records' && (
-                <Records
-                  organization={organization}
-                  userClearance={user.clearance}
-                  records={records}
-                />
-              )}
-              {activeTab === 'tests' && (
-                <BoundaryTests
-                  awsStatus={awsStatus}
-                  onActivityUpdated={() => void refreshActivity()}
-                />
-              )}
-              {activeTab === 'activity' && (
-                <Activity
-                  events={events}
-                  total={eventsTotal}
-                  onRefresh={(d) => void refreshActivity(d)}
-                />
-              )}
-            </>
-          )}
-        </main>
+      <div className="aws-subbar">
+        <div className="aws-breadcrumb">
+          <span className="aws-breadcrumb-org">{organization}</span>
+          <span>&gt;</span>
+          <span>{TAB_BREADCRUMBS[activeTab]}</span>
+        </div>
+        <div className="aws-subbar-meta">
+          <span>Invariants R01–R10 Active</span>
+          <span>·</span>
+          <span className="aws-harness-tag">
+            {awsStatus?.harness_status === 'READY' ? 'AgentCore Managed Harness Connected' : 'Checking Infrastructure'}
+          </span>
+        </div>
       </div>
+
+      <main className="aws-page-container">
+        {activeTab === 'workspace' && user && (
+          <Workspace
+            user={user}
+            records={records}
+            awsStatus={awsStatus}
+            onActivityUpdated={refreshActivity}
+          />
+        )}
+
+        {activeTab === 'records' && user && (
+          <Records
+            organization={organization}
+            userClearance={user.clearance}
+            records={records}
+          />
+        )}
+
+        {activeTab === 'tests' && (
+          <BoundaryTests
+            awsStatus={awsStatus}
+            onActivityUpdated={refreshActivity}
+          />
+        )}
+
+        {activeTab === 'activity' && (
+          <Activity
+            events={events}
+            total={eventsTotal}
+            onRefresh={refreshActivity}
+          />
+        )}
+      </main>
 
       <AuthGateModal
         open={authModalOpen}
@@ -166,3 +176,4 @@ export const App: React.FC = () => {
 }
 
 export default App
+

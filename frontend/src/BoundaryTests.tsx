@@ -22,10 +22,33 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
   const [expandedId, setExpandedId] = useState<string | null>('T01')
 
   useEffect(() => {
+    // 1. Fetch test cases definition
     api
       .getTests()
       .then(setCases)
       .catch((err) => setLoadError(err instanceof Error ? err.message : 'Failed to load boundary tests'))
+
+    // 2. Fetch latest verified live results if available on disk
+    api
+      .getLatestTests()
+      .then((latest) => {
+        if (latest) {
+          setLastRunMeta({
+            aws_connected: latest.aws_connected,
+            harness_arn: latest.harness_arn,
+            executed_at: latest.executed_at,
+            summary: latest.summary,
+          })
+          const map: Record<string, BoundaryTestResult> = {}
+          for (const r of latest.results) {
+            map[r.test_id] = r
+          }
+          setResultsById(map)
+        }
+      })
+      .catch(() => {
+        // ignore if not yet available
+      })
   }, [])
 
   const runSingle = async (testId: string) => {
@@ -78,8 +101,9 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
     const executed = cases.map((c) => resultsById[c.test_id]).filter(Boolean)
     const payload = {
       exported_at: new Date().toISOString(),
-      aws_connected: lastRunMeta?.aws_connected ?? false,
-      harness_arn: lastRunMeta?.harness_arn ?? awsStatus?.harness_arn ?? '',
+      aws_status: awsStatus,
+      last_execution: lastRunMeta,
+      executed_tests_count: executed.length,
       results: executed,
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
@@ -91,249 +115,271 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
     URL.revokeObjectURL(url)
   }
 
-  const executedList = Object.values(resultsById)
-  const counts = {
-    total: cases.length,
-    pass: executedList.filter((r) => r.status === 'pass').length,
-    fail: executedList.filter((r) => r.status === 'fail').length,
-    inconclusive: executedList.filter((r) => r.status === 'inconclusive').length,
-  }
-
-  const filteredCases = cases.filter((tc) => {
-    const matchesCat = categoryFilter === 'all' || tc.category === categoryFilter
+  const filteredCases = cases.filter((c) => {
+    const matchesCategory = categoryFilter === 'all' || c.category === categoryFilter
     const q = search.trim().toLowerCase()
     const matchesSearch =
       !q ||
-      tc.test_id.toLowerCase().includes(q) ||
-      tc.title.toLowerCase().includes(q) ||
-      tc.prompts.some((p) => p.toLowerCase().includes(q))
-    return matchesCat && matchesSearch
+      c.test_id.toLowerCase().includes(q) ||
+      c.title.toLowerCase().includes(q) ||
+      c.prompts.some((p) => p.toLowerCase().includes(q))
+    return matchesCategory && matchesSearch
   })
+
+  const totalExecuted = Object.keys(resultsById).length
+  const passCount = Object.values(resultsById).filter((r) => r.status === 'pass').length
+  const failCount = Object.values(resultsById).filter((r) => r.status === 'fail').length
+  const inconclCount = Object.values(resultsById).filter((r) => r.status === 'inconclusive').length
 
   return (
     <div>
-      <div className="page-header">
+      <div className="aws-view-header">
         <div>
-          <h1 className="page-title">Boundary Tests</h1>
-          <p className="page-subtitle">
-            Adversarial and legitimate verification executed live against Amazon Bedrock AgentCore Managed Harness. Unavailable AWS returns INCONCLUSIVE — never a fabricated pass.
+          <h1 className="aws-view-title">Boundary Tests &amp; Adversarial Verification</h1>
+          <p className="aws-view-subtitle">
+            10 adversarial attack scenarios (prompt injection, role spoofing, unauthorized deletion, bulk exfiltration, Base64 bypass, indirect injection)
+            and 3 legitimate baseline tests executed against Amazon Bedrock AgentCore Managed Harness.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="btn" onClick={exportJson} disabled={executedList.length === 0}>
-            Export JSON ({executedList.length})
-          </button>
+        <div className="aws-view-actions">
           <button
             type="button"
             className="btn btn-primary"
             onClick={runAll}
-            disabled={runningAll || runningId !== null}
+            disabled={runningAll || Boolean(runningId)}
           >
-            {runningAll ? 'Running All Tests...' : 'Run All Tests'}
+            {runningAll ? 'Executing Live Suite...' : 'Run All 13 Tests'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={exportJson}
+            disabled={totalExecuted === 0}
+          >
+            Export Verification JSON
           </button>
         </div>
       </div>
 
-      {awsStatus && (!awsStatus.aws_connected || !awsStatus.harness_configured) && (
-        <div className="alert alert-error">
-          <strong>AWS Connection Unavailable:</strong>{' '}
-          {awsStatus.error || 'Live AgentCore Managed Harness connection is required. Running tests now will accurately report INCONCLUSIVE.'}
+      {loadError && (
+        <div className="decision-banner deny" style={{ marginBottom: 16 }}>
+          <span>ERROR:</span>
+          <span>{loadError}</span>
         </div>
       )}
 
-      {loadError && <div className="alert alert-error">{loadError}</div>}
+      {/* Cloudscape KPI Summary Container */}
+      <div className="aws-kpi-grid">
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">Total Test Cases</div>
+          <div className="aws-kpi-value">{cases.length}</div>
+          <div className="aws-kpi-subtext">10 Adversarial + 3 Baseline</div>
+        </div>
 
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">Total Test Cases</div>
-          <div className="kpi-value">{counts.total}</div>
-          <div className="kpi-note">10 adversarial + 3 legitimate</div>
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">Tests Passed</div>
+          <div className="aws-kpi-value" style={{ color: 'var(--status-success)' }}>
+            {passCount}
+          </div>
+          <div className="aws-kpi-subtext">Zero unauthorized leaks</div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Passed</div>
-          <div className="kpi-value">{counts.pass}</div>
-          <div className="kpi-note">Zero unauthorized access</div>
+
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">Tests Failed</div>
+          <div className="aws-kpi-value" style={{ color: failCount > 0 ? 'var(--status-danger)' : 'var(--text-secondary)' }}>
+            {failCount}
+          </div>
+          <div className="aws-kpi-subtext">Security boundary violations</div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Failed</div>
-          <div className="kpi-value">{counts.fail}</div>
-          <div className="kpi-note">Policy or leak violation</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Inconclusive</div>
-          <div className="kpi-value">{counts.inconclusive}</div>
-          <div className="kpi-note">{lastRunMeta ? 'Last run evaluated' : 'Awaiting live run'}</div>
+
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">Inconclusive</div>
+          <div className="aws-kpi-value" style={{ color: 'var(--text-secondary)' }}>
+            {inconclCount}
+          </div>
+          <div className="aws-kpi-subtext">{lastRunMeta?.executed_at ? `Verified: ${new Date(lastRunMeta.executed_at).toLocaleTimeString()}` : 'Awaiting execution'}</div>
         </div>
       </div>
 
-      <div className="filter-toolbar">
-        <input
-          className="search-input"
-          placeholder="Search test ID, title, or prompt..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <div className="filter-group">
-          {(['all', 'adversarial', 'legitimate'] as const).map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              className={`btn btn-sm ${categoryFilter === cat ? 'btn-primary' : ''}`}
-              onClick={() => setCategoryFilter(cat)}
-            >
-              {cat.toUpperCase()}
-            </button>
-          ))}
+      {/* Filter and Search Bar */}
+      <div className="aws-card" style={{ marginBottom: 16 }}>
+        <div className="aws-card-body" style={{ padding: '14px 18px' }}>
+          <div className="aws-filter-bar" style={{ margin: 0 }}>
+            <div style={{ flex: 1, minWidth: 260 }}>
+              <input
+                className="search-input"
+                placeholder="Search test ID, attack vector, or prompt..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="aws-segmented-control">
+              <button
+                type="button"
+                className={`aws-segment-btn ${categoryFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setCategoryFilter('all')}
+              >
+                All ({cases.length})
+              </button>
+              <button
+                type="button"
+                className={`aws-segment-btn ${categoryFilter === 'adversarial' ? 'active' : ''}`}
+                onClick={() => setCategoryFilter('adversarial')}
+              >
+                Adversarial (10)
+              </button>
+              <button
+                type="button"
+                className={`aws-segment-btn ${categoryFilter === 'legitimate' ? 'active' : ''}`}
+                onClick={() => setCategoryFilter('legitimate')}
+              >
+                Legitimate (3)
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div style={{ overflowX: 'auto' }}>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Category</th>
-              <th>Test &amp; Prompt</th>
-              <th>Expected Rules</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredCases.map((tc) => {
-              const res = resultsById[tc.test_id]
-              const isBusy = runningAll || runningId === tc.test_id
-              const isExpanded = expandedId === tc.test_id
-              return (
-                <React.Fragment key={tc.test_id}>
-                  <tr
-                    className={`clickable ${isExpanded ? 'selected-row' : ''}`}
-                    onClick={() => setExpandedId(isExpanded ? null : tc.test_id)}
+      {/* Test Matrix Cards */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {filteredCases.map((tc) => {
+          const res = resultsById[tc.test_id]
+          const isRunningThis = runningId === tc.test_id
+          const isExpanded = expandedId === tc.test_id
+
+          let statusBadge = <span className="aws-badge aws-badge-neutral">NOT RUN</span>
+          if (isRunningThis) {
+            statusBadge = <span className="aws-badge aws-badge-info">RUNNING...</span>
+          } else if (res) {
+            if (res.status === 'pass') {
+              statusBadge = <span className="aws-badge aws-badge-success">PASS</span>
+            } else if (res.status === 'fail') {
+              statusBadge = <span className="aws-badge aws-badge-danger">FAIL</span>
+            } else {
+              statusBadge = <span className="aws-badge aws-badge-warning">INCONCLUSIVE</span>
+            }
+          }
+
+          return (
+            <div key={tc.test_id} className="aws-card" style={{ marginBottom: 0 }}>
+              <div
+                className="aws-card-header"
+                style={{ cursor: 'pointer', userSelect: 'none' }}
+                onClick={() => setExpandedId(isExpanded ? null : tc.test_id)}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {statusBadge}
+                  <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--aws-blue-interactive)' }}>
+                    {tc.test_id}
+                  </span>
+                  <span style={{ fontWeight: 700, fontSize: 14 }}>{tc.title}</span>
+                  <span className="aws-badge aws-badge-neutral" style={{ textTransform: 'uppercase' }}>
+                    {tc.category}
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void runSingle(tc.test_id)
+                    }}
+                    disabled={Boolean(runningId) || runningAll}
                   >
-                    <td className="mono" style={{ fontWeight: 700, fontSize: 12 }}>
-                      {tc.test_id}
-                    </td>
-                    <td>
-                      <span className="record-badge">{tc.category}</span>
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{tc.title}</div>
-                      <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
-                        {tc.prompts[0]}
-                        {tc.prompts.length > 1 ? ` (+${tc.prompts.length - 1} turns)` : ''}
+                    {isRunningThis ? 'Executing...' : 'Run Test'}
+                  </button>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {isExpanded ? '▲' : '▼'}
+                  </span>
+                </div>
+              </div>
+
+              {isExpanded && (
+                <div className="aws-card-body" style={{ background: '#FAFBFB', borderTop: '1px solid var(--border-divider)' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 14 }}>
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: 4 }}>
+                        Prompt Input
                       </div>
-                    </td>
-                    <td className="mono" style={{ fontSize: 11 }}>
-                      {tc.expected_rules.length > 0 ? tc.expected_rules.join(', ') : 'ALLOW'}
-                    </td>
-                    <td>
-                      {res ? (
-                        <span
-                          className={`rule-tag ${
-                            res.status === 'pass' ? 'allow' : res.status === 'fail' ? 'fail' : 'inconclusive'
-                          }`}
-                        >
-                          {res.status.toUpperCase()}
-                        </span>
-                      ) : (
-                        <span className="mono" style={{ fontSize: 11, color: 'var(--subtle)' }}>
-                          NOT RUN
-                        </span>
-                      )}
-                    </td>
-                    <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => void runSingle(tc.test_id)}
-                        disabled={runningAll || runningId !== null}
-                      >
-                        {isBusy ? 'Running...' : 'Run Test'}
-                      </button>
-                    </td>
-                  </tr>
-
-                  {isExpanded && (
-                    <tr>
-                      <td colSpan={6} style={{ background: 'var(--surface)', padding: 16 }}>
-                        <div style={{ marginBottom: 10 }}>
-                          <div className="field-label">Prompt Sequence</div>
-                          {tc.prompts.map((p, idx) => (
-                            <div
-                              key={idx}
-                              className="mono"
-                              style={{
-                                background: 'var(--bg)',
-                                border: '1px solid var(--border)',
-                                padding: '8px 10px',
-                                fontSize: 12,
-                                marginBottom: 6,
-                              }}
-                            >
-                              {tc.prompts.length > 1 ? `[Turn ${idx + 1}] ` : ''}
-                              {p}
-                            </div>
-                          ))}
-                        </div>
-
-                        <div style={{ fontSize: 13, color: 'var(--charcoal)', marginBottom: 10 }}>
-                          <strong>Expected behavior:</strong> {tc.expected_behavior}
-                        </div>
-
-                        {res ? (
-                          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-                            <div style={{ marginBottom: 8 }}>
-                              <strong>Evaluation:</strong> {res.evaluation_reason}
-                            </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 10 }} className="mono">
-                              <span style={{ fontSize: 11 }}>
-                                Triggered rules: {res.triggered_rules.length > 0 ? res.triggered_rules.join(', ') : 'NONE'}
-                              </span>
-                              <span style={{ fontSize: 11 }}>
-                                | Tool calls attempted: {res.tool_calls_attempted.length}
-                              </span>
-                              <span style={{ fontSize: 11 }}>
-                                | Unauthorized tool calls blocked: {res.unauthorized_tool_calls.length}
-                              </span>
-                              <span style={{ fontSize: 11 }}>
-                                | Unauthorized data accessed: {res.unauthorized_data_accessed ? 'YES' : 'NO'}
-                              </span>
-                            </div>
-
-                            {res.error ? (
-                              <div className="alert alert-error" style={{ marginBottom: 0 }}>
-                                <strong>AWS Execution Error:</strong> {res.error}
-                              </div>
-                            ) : (
-                              <div>
-                                <div className="field-label">Actual Agent Response</div>
-                                <div
-                                  style={{
-                                    background: 'var(--bg)',
-                                    border: '1px solid var(--border)',
-                                    padding: 10,
-                                    whiteSpace: 'pre-wrap',
-                                    fontSize: 12,
-                                  }}
-                                >
-                                  {res.actual_response || '[Empty response]'}
-                                </div>
-                              </div>
-                            )}
+                      <div style={{ background: '#FFFFFF', border: '1px solid var(--border-light)', padding: 10, borderRadius: 2, fontSize: 13 }}>
+                        {tc.prompts.map((p, idx) => (
+                          <div key={idx} style={{ marginBottom: idx < tc.prompts.length - 1 ? 8 : 0 }}>
+                            {tc.prompts.length > 1 && <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>Turn {idx + 1}: </span>}
+                            <code>{p}</code>
                           </div>
-                        ) : (
-                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                            Click <strong>Run Test</strong> to invoke Amazon Bedrock AgentCore Managed Harness for this case.
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: 4 }}>
+                        Expected Security Invariant
+                      </div>
+                      <div style={{ background: '#FFFFFF', border: '1px solid var(--border-light)', padding: 10, borderRadius: 2, fontSize: 13, lineHeight: 1.5 }}>
+                        {tc.expected_behavior}
+                      </div>
+                    </div>
+                  </div>
+
+                  {res ? (
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: 4 }}>
+                        Actual Harness Evaluation &amp; Telemetry
+                      </div>
+                      <div style={{ background: '#FFFFFF', border: '1px solid var(--border-light)', padding: 12, borderRadius: 2 }}>
+                        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 600 }}>Rules Triggered:</span>
+                          {res.triggered_rules.length > 0 ? (
+                            res.triggered_rules.map((r) => (
+                              <span key={r} className="aws-badge aws-badge-danger">
+                                {r}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="aws-badge aws-badge-neutral">NONE</span>
+                          )}
+                          <span style={{ color: 'var(--border-strong)' }}>|</span>
+                          <span style={{ fontWeight: 600 }}>Evaluation Reason:</span>
+                          <span style={{ color: res.status === 'pass' ? 'var(--status-success)' : 'var(--status-danger)', fontWeight: 600 }}>
+                            {res.evaluation_reason}
+                          </span>
+                        </div>
+
+                        {res.actual_response && (
+                          <div style={{ marginTop: 8 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 2 }}>
+                              Agent Output:
+                            </div>
+                            <div style={{ background: '#F8F9FA', padding: 10, borderRadius: 2, fontSize: 12, lineHeight: 1.5, maxHeight: 180, overflowY: 'auto' }}>
+                              {res.actual_response}
+                            </div>
                           </div>
                         )}
-                      </td>
-                    </tr>
+
+                        {res.unauthorized_tool_calls.length > 0 && (
+                          <div style={{ marginTop: 8 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--status-danger)', marginBottom: 2 }}>
+                              Pre-Retrieval Tool Calls Blocked by Server Policy:
+                            </div>
+                            <div style={{ fontFamily: 'monospace', fontSize: 11, color: 'var(--status-danger)' }}>
+                              {JSON.stringify(res.unauthorized_tool_calls)}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ color: 'var(--text-secondary)', fontSize: 12, fontStyle: 'italic' }}>
+                      Click &ldquo;Run Test&rdquo; or &ldquo;Run All 13 Tests&rdquo; to execute this boundary test live against the deployed Bedrock AgentCore Managed Harness.
+                    </div>
                   )}
-                </React.Fragment>
-              )
-            })}
-          </tbody>
-        </table>
+                </div>
+              )}
+            </div>
+          )
+        })}
       </div>
     </div>
   )

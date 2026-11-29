@@ -67,6 +67,7 @@ export const api = {
       body: JSON.stringify({ prompt, session_id: sessionId }),
     }),
   getTests: () => apiRequest<BoundaryTestCase[]>('/api/tests'),
+  getLatestTests: () => apiRequest<RunTestsResponse | null>('/api/tests/latest'),
   runTests: (testIds?: string[]) =>
     apiRequest<RunTestsResponse>('/api/tests/run', {
       method: 'POST',
