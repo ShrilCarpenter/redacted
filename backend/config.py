@@ -7,7 +7,7 @@ from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _HERE = Path(__file__).resolve().parent
-PROJECT_ROOT = _HERE if (_HERE / "data").exists() else _HERE.parent
+PROJECT_ROOT = _HERE if (_HERE / "data" / "documents" / "manifest.json").exists() else _HERE.parent
 DATA_DIR = PROJECT_ROOT / "data" / "documents"
 AGENTCORE_DIR = PROJECT_ROOT / "agentcore"
 INFRA_DIR = PROJECT_ROOT / "infrastructure"

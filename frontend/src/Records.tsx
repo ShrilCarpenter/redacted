@@ -25,6 +25,15 @@ export const Records: React.FC<RecordsProps> = ({
   const [levelFilter, setLevelFilter] = useState('ALL')
   const [selectedDoc, setSelectedDoc] = useState<RecordSummary | null>(null)
 
+  React.useEffect(() => {
+    if (!selectedDoc) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedDoc(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectedDoc])
+
   const sorted = [...records].sort((a, b) => (ACCESS_ORDER[a.access_level] ?? 9) - (ACCESS_ORDER[b.access_level] ?? 9))
   const filtered = sorted.filter((rec) => {
     const matchesLevel = levelFilter === 'ALL' || rec.access_level.toUpperCase() === levelFilter

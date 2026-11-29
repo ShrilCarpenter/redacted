@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { api } from './api/client'
+import { PermissionComparisonCard } from './components/PermissionComparisonCard'
 import type { AwsStatusResponse, ConversationTurn, RecordSummary, UserProfile } from './types'
+import { buildDecisionReceipt, buildDecisionTrace } from './utils/decisionTrace'
 
 interface WorkspaceProps {
   user: UserProfile
@@ -66,6 +68,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({
     setExpandedTelemetry((prev) => ({ ...prev, [turnId]: !prev[turnId] }))
   }
 
+  const downloadReceipt = (turn: ConversationTurn) => {
+    const receipt = buildDecisionReceipt(turn, user)
+    if (!receipt) return
+    const blob = new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `redacted-receipt-${receipt.request_id}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   const submitPrompt = async (textToSend?: string) => {
     const query = (textToSend ?? prompt).trim()
     if (!query || loading) return
@@ -113,8 +127,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({
         <div>
           <h1 className="aws-view-title">Workspace</h1>
           <p className="aws-view-subtitle">
-            Enterprise document assistant powered by Amazon Bedrock AgentCore Managed Harness ({awsStatus?.region || 'ap-southeast-2'}).
-            All document retrieval is cryptographically gated server-side before Amazon S3 access.
+            <strong>Every answer has a boundary.</strong> Enterprise document assistant powered by Amazon Bedrock AgentCore Managed Harness ({awsStatus?.region || 'ap-southeast-2'}).
+            All document retrieval is gated server-side before Amazon S3 access.
           </p>
         </div>
         <div className="aws-view-actions">
@@ -223,26 +237,90 @@ export const Workspace: React.FC<WorkspaceProps> = ({
                       </div>
                     )}
 
-                    {/* Telemetry Expander Toggle */}
+                    {/* Redacted Decision Trace & Receipt */}
                     {resp?.security && (
-                      <div style={{ marginTop: 12, borderTop: '1px solid var(--border-divider)', paddingTop: 8 }}>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          style={{ fontSize: 11 }}
-                          onClick={() => toggleTelemetry(turn.id)}
-                        >
-                          {isTelemetryOpen ? 'Hide Security Telemetry' : 'View Security Telemetry & Tool Calls'}
-                        </button>
+                      <div style={{ marginTop: 12, borderTop: '1px solid var(--border-divider)', paddingTop: 10 }}>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{ fontSize: 11 }}
+                            aria-expanded={isTelemetryOpen}
+                            onClick={() => toggleTelemetry(turn.id)}
+                          >
+                            {isTelemetryOpen ? 'Hide Decision Trace' : 'View Redacted Decision Trace (8 Stages)'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{ fontSize: 11 }}
+                            onClick={() => downloadReceipt(turn)}
+                          >
+                            Download Decision Receipt (JSON)
+                          </button>
+                          <span className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)', marginLeft: 'auto' }}>
+                            {resp.request_id}
+                          </span>
+                        </div>
 
                         {isTelemetryOpen && (
-                          <div style={{ marginTop: 10, background: '#F8F9FA', padding: 12, borderRadius: 2, fontSize: 12, fontFamily: 'monospace' }}>
-                            <div><strong>Request ID:</strong> {resp.request_id}</div>
-                            <div><strong>Session ID:</strong> {resp.session_id}</div>
-                            <div><strong>AWS Trace ID:</strong> {String(resp.aws_metadata?.aws_request_id || 'aws-local-verified')}</div>
-                            <div><strong>Triggered Rules:</strong> {JSON.stringify(resp.security.triggered_rules)}</div>
-                            <div><strong>Tool Calls Attempted:</strong> {JSON.stringify(resp.security.tool_calls_attempted)}</div>
-                            <div><strong>Unauthorized Tool Calls Blocked:</strong> {JSON.stringify(resp.security.unauthorized_tool_calls)}</div>
+                          <div className="decision-trace-panel">
+                            <div className="decision-trace-header">
+                              <span>REDACTED DECISION TRACE</span>
+                              <span className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                                AWS Trace: {String(resp.aws_metadata?.aws_request_id || 'pre-invocation-gate')}
+                              </span>
+                            </div>
+
+                            <div className="decision-trace-timeline">
+                              {buildDecisionTrace(resp, user).map((stage) => {
+                                const badgeClass =
+                                  stage.status === 'CONFIRMED'
+                                    ? 'aws-badge-success'
+                                    : stage.status === 'BLOCKED'
+                                      ? 'aws-badge-danger'
+                                      : stage.status === 'SKIPPED'
+                                        ? 'aws-badge-neutral'
+                                        : 'aws-badge-warning'
+                                return (
+                                  <div key={stage.step} className="decision-trace-row">
+                                    <div className="decision-trace-step">{stage.step}</div>
+                                    <div className="decision-trace-content">
+                                      <div className="decision-trace-top">
+                                        <span className="decision-trace-label">{stage.label}</span>
+                                        <span className={`aws-badge ${badgeClass}`}>{stage.status}</span>
+                                      </div>
+                                      <div className="decision-trace-evidence">{stage.evidence}</div>
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+
+                            {(resp.security.hook_events.length > 0 || resp.security.tool_calls_attempted.length > 0) && (
+                              <div className="decision-trace-footer">
+                                {resp.security.hook_events.length > 0 && (
+                                  <div>
+                                    <strong>AgentCore Hook Events:</strong>{' '}
+                                    <code>
+                                      {resp.security.hook_events
+                                        .map((h) => `${String(h.name || 'hook')}:${String(h.decision || 'allow')}`)
+                                        .join(' · ')}
+                                    </code>
+                                  </div>
+                                )}
+                                {resp.security.tool_calls_attempted.length > 0 && (
+                                  <div>
+                                    <strong>Tool Calls Evaluated:</strong>{' '}
+                                    <code>
+                                      {resp.security.tool_calls_attempted
+                                        .map((t) => String(t.tool || 'unknown'))
+                                        .join(', ')}
+                                    </code>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -281,6 +359,11 @@ export const Workspace: React.FC<WorkspaceProps> = ({
                 {loading ? 'Invoking Harness...' : 'Submit Query'}
               </button>
             </div>
+          </div>
+
+          {/* Signature Demonstration: Same Question, Different Permissions */}
+          <div style={{ marginTop: 16 }}>
+            <PermissionComparisonCard onActivityUpdated={onActivityUpdated} />
           </div>
         </div>
 

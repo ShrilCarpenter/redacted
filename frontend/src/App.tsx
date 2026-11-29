@@ -123,6 +123,8 @@ export const App: React.FC = () => {
           <span>{TAB_BREADCRUMBS[activeTab]}</span>
         </div>
         <div className="aws-subbar-meta">
+          <span>Every answer has a boundary.</span>
+          <span>·</span>
           <span>Invariants R01–R10 Active</span>
           <span>·</span>
           <span className="aws-harness-tag">

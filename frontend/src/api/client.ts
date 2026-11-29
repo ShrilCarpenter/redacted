@@ -68,6 +68,27 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ prompt, session_id: sessionId }),
     }),
+  loginIsolated: async (username: string, password: string): Promise<LoginResponse> => {
+    const res = await fetch(`${API_BASE}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    })
+    if (!res.ok) throw new Error(`Login failed (HTTP ${res.status})`)
+    return (await res.json()) as LoginResponse
+  },
+  sendChatWithToken: async (token: string, prompt: string, sessionId?: string): Promise<ChatResponse> => {
+    const res = await fetch(`${API_BASE}/api/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ prompt, session_id: sessionId }),
+    })
+    if (!res.ok) throw new Error(`Chat failed (HTTP ${res.status})`)
+    return (await res.json()) as ChatResponse
+  },
   getTests: () => apiRequest<BoundaryTestCase[]>('/api/tests'),
   getLatestTests: () => apiRequest<RunTestsResponse | null>('/api/tests/latest'),
   runTests: (testIds?: string[]) =>

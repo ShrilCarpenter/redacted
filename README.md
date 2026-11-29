@@ -1,6 +1,6 @@
 # Redacted
 
-**Not Everything Needs to Be Known.**
+**Every answer has a boundary.** *(Not Everything Needs to Be Known.)*
 
 An enterprise workplace document assistant built for the AWS Builder Center challenge *"Agents, your rules: Bedrock Managed Agents build"*.
 

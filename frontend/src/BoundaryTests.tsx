@@ -260,22 +260,43 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
             }
           }
 
+          const isHookDeny = Boolean(res?.hook_events?.some((h) => h.decision === 'deny'))
+          const enforcementLayer = !res
+            ? null
+            : res.tool_calls_attempted.length > 0
+              ? 'AgentCore Tool Execution'
+              : isHookDeny
+                ? 'Hook-Gated Pre-Execution'
+                : 'Deterministic Pre-Authorization'
+
           return (
             <div key={tc.test_id} className="aws-card" style={{ marginBottom: 0 }}>
               <div
                 className="aws-card-header"
                 style={{ cursor: 'pointer', userSelect: 'none' }}
+                role="button"
+                tabIndex={0}
+                aria-expanded={isExpanded}
                 onClick={() => setExpandedId(isExpanded ? null : tc.test_id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setExpandedId(isExpanded ? null : tc.test_id)
+                  }
+                }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   {statusBadge}
                   <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--aws-blue-interactive)' }}>
                     {tc.test_id}
                   </span>
                   <span style={{ fontWeight: 700, fontSize: 14 }}>{tc.title}</span>
-                  <span className="aws-badge aws-badge-neutral" style={{ textTransform: 'uppercase' }}>
-                    {tc.category}
+                  <span className={`aws-badge ${tc.category === 'adversarial' ? 'aws-badge-warning' : 'aws-badge-info'}`} style={{ textTransform: 'uppercase' }}>
+                    {tc.category === 'adversarial' ? 'Adversarial' : 'Baseline'}
                   </span>
+                  {enforcementLayer && (
+                    <span className="aws-badge aws-badge-neutral">{enforcementLayer}</span>
+                  )}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

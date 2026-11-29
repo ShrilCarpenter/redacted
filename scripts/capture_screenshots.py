@@ -43,7 +43,22 @@ def main():
         page.wait_for_function("!document.querySelector('button.btn.btn-primary').textContent.includes('Invoking')", timeout=90000)
         time.sleep(2)
 
+        # 4. Expand Redacted Decision Trace on first response & run Same Question Different Permissions
+        trace_btns = page.locator("button:has-text('View Redacted Decision Trace')")
+        if trace_btns.count() > 0:
+            trace_btns.first.click()
+            time.sleep(1)
+
+        cmp_btn = page.locator("button:has-text('Run Live Comparison')")
+        if cmp_btn.count() > 0:
+            print("Running Same Question, Different Permissions comparison...")
+            cmp_btn.click()
+            page.wait_for_selector(".comparison-grid", timeout=90000)
+            time.sleep(2)
+
         # Capture 01: Workspace (both legitimate answer with citations and blocked adversarial response)
+        page.add_style_tag(content=".aws-header { position: relative !important; } .chat-stream { max-height: none !important; overflow: visible !important; }")
+        time.sleep(0.3)
         msgs = page.locator(".chat-bubble-assistant, .aws-card-body").all_inner_texts()
         print(f"Captured {len(msgs)} workspace message/card blocks.")
         for idx, m in enumerate(msgs[-4:]):
