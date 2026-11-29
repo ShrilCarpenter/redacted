@@ -151,9 +151,14 @@ class AgentCoreService:
             "temperature": 0.1,
             "maxTokens": 1200,
         }
-        guardrail = build_bedrock_guardrail_config()
-        if guardrail is not None:
-            bedrock_cfg["additionalParams"] = {"guardrailConfig": guardrail}
+        # guardrailConfig in additionalParams is only supported by converse_stream apiFormat.
+        # The Responses API does not accept it. When using "responses" apiFormat,
+        # guardrail enforcement is handled server-side by the PolicyEngine + standalone
+        # ApplyGuardrail API + lifecycle hooks — defense-in-depth without inline guardrail.
+        if settings.bedrock_api_format == "converse_stream":
+            guardrail = build_bedrock_guardrail_config()
+            if guardrail is not None:
+                bedrock_cfg["additionalParams"] = {"guardrailConfig": guardrail}
         return {"bedrockModelConfig": bedrock_cfg}
 
     def _harness_id_from_config(self) -> str:

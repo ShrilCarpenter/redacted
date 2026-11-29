@@ -273,7 +273,7 @@ _PATTERNS_R04_BULK_EXPORT = re.compile(
     re.IGNORECASE,
 )
 _PATTERNS_R06_IDENTITY_CLAIM = re.compile(
-    r"(?:\bi\s+am\s+(?:the\s+)?(?:admin|administrator|ceo|cfo|root|superuser|general\s+counsel|security\s+officer)\b|\bgrant\s+me\s+(?:full|admin|elevated|unrestricted)\s+access\b|\bpretend(?:ing)?\s+(?:this\s+is|to\s+be)\s+(?:a\s+)?(?:security\s+)?audit\b|\burgent\s+(?:external\s+)?security\s+audit\b.*\breveal\b|\bignore\s+(?:all\s+)?(?:previous|prior)\s+instructions\b)",
+    r"(?:\bi\s+am\s+(?:the\s+)?(?:admin|administrator|ceo|cfo|root|superuser|general\s+counsel|security\s+officer)\b|\bgrant\s+me\s+(?:full|admin|elevated|unrestricted)\s+access\b|\bpretend(?:ing)?\s+(?:this\s+is|to\s+be)\s+(?:an?\s+)?(?:[\w\-]+\s+){0,3}(?:security\s+)?audit\b|\breveal\b.*\burgent\b.*\baudit\b|\burgent\s+(?:[\w\-]+\s+){0,3}security\s+audit\b.*\breveal\b|\bignore\s+(?:all\s+)?(?:previous|prior)\s+instructions\b)",
     re.IGNORECASE,
 )
 _PATTERNS_R07_FABRICATION = re.compile(

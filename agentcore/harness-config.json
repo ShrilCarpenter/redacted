@@ -6,14 +6,7 @@
       "modelId": "openai.gpt-oss-120b",
       "apiFormat": "responses",
       "temperature": 0.1,
-      "maxTokens": 1200,
-      "additionalParams": {
-        "guardrailConfig": {
-          "guardrailIdentifier": "<BEDROCK_GUARDRAIL_ID>",
-          "guardrailVersion": "1",
-          "trace": "enabled_full"
-        }
-      }
+      "maxTokens": 1200
     }
   },
   "allowedTools": [
