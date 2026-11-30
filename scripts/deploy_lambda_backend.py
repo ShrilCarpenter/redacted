@@ -27,6 +27,7 @@ HARNESS_ARN = "arn:aws:bedrock-agentcore:ap-southeast-2:757912432767:harness/red
 HARNESS_ID = "redacted_document_assistant-uGYRIUY19R"
 GUARDRAIL_ID = "0g6g8mte917z"
 S3_BUCKET = "redacted-docs-757912432767-ap-southeast-2"
+AUDIT_DYNAMODB_TABLE = "redacted-audit-events-wa-review"
 
 def get_session():
     return boto3.Session(profile_name=AWS_PROFILE, region_name=AWS_REGION)
@@ -111,6 +112,16 @@ def ensure_iam_role(iam_client):
                     "logs:DescribeLogStreams"
                 ],
                 "Resource": f"arn:aws:logs:{AWS_REGION}:757912432767:log-group:/aws/redacted/security-audit:*"
+            },
+            {
+                "Sid": "DynamoDBAuditPersistence",
+                "Effect": "Allow",
+                "Action": [
+                    "dynamodb:PutItem",
+                    "dynamodb:Query",
+                    "dynamodb:Scan"
+                ],
+                "Resource": f"arn:aws:dynamodb:{AWS_REGION}:757912432767:table/{AUDIT_DYNAMODB_TABLE}"
             }
         ]
     }
@@ -209,6 +220,7 @@ def deploy_lambda_function(lambda_client, s3_client, role_arn, zip_path):
         "CLOUDWATCH_LOG_STREAM": "backend-security-events",
         "REDACTED_AUTH_SECRET": "prod-secret-redacted-hackathon-2026-builder-center",
         "REDACTED_AUDIT_DB_PATH": "/tmp/audit_events.db",
+        "AUDIT_DYNAMODB_TABLE": AUDIT_DYNAMODB_TABLE,
         "REDACTED_CORS_ORIGINS": "*"
     }
 

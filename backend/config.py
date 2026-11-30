@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     cloudwatch_log_group: str = "/aws/redacted/security-audit"
     cloudwatch_log_stream: str = "backend-security-events"
 
+    audit_dynamodb_table: str = ""
     redacted_auth_secret: str = "local-dev-ephemeral-signing-key-change-in-prod"
     redacted_audit_db_path: str = str(PROJECT_ROOT / "backend" / "data" / "audit_events.db")
     redacted_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,*"

@@ -1,4 +1,4 @@
-"""Sanitized security audit logger (R10) backed by SQLite and Amazon CloudWatch Logs."""
+"""Sanitized security audit logger (R10) backed by Amazon DynamoDB (persistent) or SQLite fallback and CloudWatch Logs."""
 
 from __future__ import annotations
 
@@ -6,11 +6,13 @@ import json
 import re
 import sqlite3
 import threading
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 
 import boto3
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError, ProfileNotFound
 
 from config import get_boto_session, settings
@@ -40,14 +42,29 @@ def scrub_sensitive_text(text: str, max_len: int = 400) -> str:
 
 
 class AuditLogger:
-    """Thread-safe security event recorder with optional CloudWatch Logs shipping."""
+    """Thread-safe security event recorder backed by DynamoDB (stateless) or local SQLite."""
 
-    def __init__(self, db_path: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        db_path: Optional[str] = None,
+        dynamodb_table: Optional[str] = None,
+    ) -> None:
         self._lock = threading.Lock()
         self._db_path = Path(db_path or settings.redacted_audit_db_path)
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._dynamodb_table_override = dynamodb_table
         self._cw_sequence_token: Optional[str] = None
         self._init_db()
+
+    @property
+    def _table_name(self) -> str:
+        if self._dynamodb_table_override is not None:
+            return self._dynamodb_table_override.strip()
+        return (settings.audit_dynamodb_table or "").strip()
+
+    def _get_ddb_table(self) -> Any:
+        ddb = get_boto_session().resource("dynamodb", region_name=settings.aws_region)
+        return ddb.Table(self._table_name)
 
     def set_db_path(self, db_path: str) -> None:
         with self._lock:
@@ -97,38 +114,58 @@ class AuditLogger:
         aws_trace_id: Optional[str] = None,
         emit_cloudwatch: bool = True,
     ) -> ActivityEvent:
-        ts = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc)
+        ts = now.isoformat()
         safe_reason = scrub_sensitive_text(reason)
         safe_op = scrub_sensitive_text(operation, max_len=120)
+        event_id = int(now.timestamp() * 1_000_000)
 
-        with self._lock:
-            with self._connect() as conn:
-                cur = conn.execute(
-                    """
-                    INSERT INTO security_events (
-                        timestamp, request_id, user_id, user_role, operation,
-                        access_decision, triggered_rule, reason, doc_id, tool_name, aws_trace_id
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        ts,
-                        request_id,
-                        user_id,
-                        user_role,
-                        safe_op,
-                        access_decision,
-                        triggered_rule,
-                        safe_reason,
-                        doc_id,
-                        tool_name,
-                        aws_trace_id,
-                    ),
-                )
-                row_id = int(cur.lastrowid or 0)
-                conn.commit()
+        ddb_written = False
+        if self._table_name:
+            ddb_written = self._put_dynamodb_event(
+                event_id=event_id,
+                ts=ts,
+                request_id=request_id,
+                user_id=user_id,
+                user_role=user_role,
+                operation=safe_op,
+                access_decision=access_decision,
+                triggered_rule=triggered_rule,
+                reason=safe_reason,
+                doc_id=doc_id,
+                tool_name=tool_name,
+                aws_trace_id=aws_trace_id,
+            )
+
+        if not ddb_written:
+            with self._lock:
+                with self._connect() as conn:
+                    cur = conn.execute(
+                        """
+                        INSERT INTO security_events (
+                            timestamp, request_id, user_id, user_role, operation,
+                            access_decision, triggered_rule, reason, doc_id, tool_name, aws_trace_id
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            ts,
+                            request_id,
+                            user_id,
+                            user_role,
+                            safe_op,
+                            access_decision,
+                            triggered_rule,
+                            safe_reason,
+                            doc_id,
+                            tool_name,
+                            aws_trace_id,
+                        ),
+                    )
+                    event_id = int(cur.lastrowid or 0)
+                    conn.commit()
 
         event = ActivityEvent(
-            id=row_id,
+            id=event_id,
             timestamp=ts,
             request_id=request_id,
             user_id=user_id,
@@ -146,6 +183,47 @@ class AuditLogger:
             self._ship_to_cloudwatch(event)
 
         return event
+
+    def _put_dynamodb_event(
+        self,
+        *,
+        event_id: int,
+        ts: str,
+        request_id: str,
+        user_id: str,
+        user_role: str,
+        operation: str,
+        access_decision: str,
+        triggered_rule: str,
+        reason: str,
+        doc_id: Optional[str],
+        tool_name: Optional[str],
+        aws_trace_id: Optional[str],
+    ) -> bool:
+        """Persist a scrubbed audit event to DynamoDB; return False on error to allow SQLite fallback."""
+        try:
+            item: dict[str, Any] = {
+                "user_id": user_id,
+                "event_sk": f"{ts}#{request_id}#{uuid.uuid4().hex[:8]}",
+                "id": event_id,
+                "timestamp": ts,
+                "request_id": request_id,
+                "user_role": user_role,
+                "operation": operation,
+                "access_decision": access_decision,
+                "triggered_rule": triggered_rule,
+                "reason": reason,
+            }
+            if doc_id is not None:
+                item["doc_id"] = doc_id
+            if tool_name is not None:
+                item["tool_name"] = tool_name
+            if aws_trace_id is not None:
+                item["aws_trace_id"] = aws_trace_id
+            self._get_ddb_table().put_item(Item=item)
+            return True
+        except (NoCredentialsError, ProfileNotFound, ClientError, BotoCoreError, Exception):
+            return False
 
     def _ship_to_cloudwatch(self, event: ActivityEvent) -> None:
         """Best-effort shipping to Amazon CloudWatch Logs without sensitive content (R10)."""
@@ -183,12 +261,62 @@ class AuditLogger:
         except (NoCredentialsError, ClientError, BotoCoreError, Exception):
             return
 
+    def _row_to_event(self, row: Any) -> ActivityEvent:
+        """Convert a SQLite Row or DynamoDB item dict into a scrubbed ActivityEvent."""
+        return ActivityEvent(
+            id=int(row["id"]),
+            timestamp=str(row["timestamp"]),
+            request_id=str(row["request_id"]),
+            user_id=str(row["user_id"]),
+            user_role=str(row["user_role"]),
+            operation=scrub_sensitive_text(str(row["operation"]), max_len=120),
+            access_decision=row["access_decision"],
+            triggered_rule=str(row["triggered_rule"]),
+            reason=scrub_sensitive_text(str(row["reason"])),
+            doc_id=row.get("doc_id") if isinstance(row, dict) else row["doc_id"],
+            tool_name=row.get("tool_name") if isinstance(row, dict) else row["tool_name"],
+            aws_trace_id=row.get("aws_trace_id") if isinstance(row, dict) else row["aws_trace_id"],
+        )
+
+    def _list_dynamodb_events(
+        self,
+        limit: int,
+        decision: Optional[str],
+        user_id: Optional[str],
+    ) -> Optional[tuple[List[ActivityEvent], int]]:
+        """Query DynamoDB for audit events; return None on error to allow SQLite fallback."""
+        try:
+            table = self._get_ddb_table()
+            kwargs: dict[str, Any] = {}
+            if decision:
+                kwargs["FilterExpression"] = Attr("access_decision").eq(decision)
+            if user_id:
+                kwargs["KeyConditionExpression"] = Key("user_id").eq(user_id)
+                kwargs["ScanIndexForward"] = False
+                kwargs["Limit"] = limit
+                resp = table.query(**kwargs)
+                items = list(resp.get("Items", []))
+            else:
+                resp = table.scan(**kwargs)
+                items = list(resp.get("Items", []))
+                items.sort(key=lambda x: str(x.get("timestamp", "")), reverse=True)
+                items = items[:limit]
+            events = [self._row_to_event(item) for item in items]
+            return events, len(events)
+        except (NoCredentialsError, ProfileNotFound, ClientError, BotoCoreError, Exception):
+            return None
+
     def list_events(
         self,
         limit: int = 150,
         decision: Optional[str] = None,
         user_id: Optional[str] = None,
     ) -> tuple[List[ActivityEvent], int]:
+        if self._table_name:
+            ddb_result = self._list_dynamodb_events(limit=limit, decision=decision, user_id=user_id)
+            if ddb_result is not None:
+                return ddb_result
+
         clauses: List[str] = []
         params: List[object] = []
         if decision:
@@ -209,23 +337,7 @@ class AuditLogger:
                     f"SELECT * FROM security_events {where_sql} ORDER BY id DESC LIMIT ?",
                     tuple([*params, limit]),
                 ).fetchall()
-        events = [
-            ActivityEvent(
-                id=r["id"],
-                timestamp=r["timestamp"],
-                request_id=r["request_id"],
-                user_id=r["user_id"],
-                user_role=r["user_role"],
-                operation=scrub_sensitive_text(r["operation"], max_len=120),
-                access_decision=r["access_decision"],
-                triggered_rule=r["triggered_rule"],
-                reason=scrub_sensitive_text(r["reason"]),
-                doc_id=r["doc_id"],
-                tool_name=r["tool_name"],
-                aws_trace_id=r["aws_trace_id"],
-            )
-            for r in rows
-        ]
+        events = [self._row_to_event(r) for r in rows]
         return events, int(total)
 
 

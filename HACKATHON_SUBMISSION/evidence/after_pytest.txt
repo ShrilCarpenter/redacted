@@ -1,0 +1,41 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- <REPO_ROOT>\backend\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: <REPO_ROOT>
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collecting ... collected 21 items
+
+tests/test_agentcore_integration.py::test_create_and_invoke_harness_conform_to_botocore_model PASSED [  4%]
+tests/test_agentcore_integration.py::test_inline_tool_handoff_blocks_unauthorized_doc_before_retrieval PASSED [  9%]
+tests/test_agentcore_integration.py::test_unavailable_aws_never_fabricates_passing_boundary_tests PASSED [ 14%]
+tests/test_agentcore_integration.py::test_lambda_lifecycle_hook_validator PASSED [ 19%]
+tests/test_agentcore_integration.py::test_guardrail_config_and_confused_deputy_trust_policy PASSED [ 23%]
+tests/test_agentcore_integration.py::test_get_boto_session_honors_profile_and_region PASSED [ 28%]
+tests/test_api_endpoints.py::test_unauthenticated_requests_denied_r09 PASSED [ 33%]
+tests/test_api_endpoints.py::test_records_endpoint_never_leaks_restricted_content PASSED [ 38%]
+tests/test_api_endpoints.py::test_tests_run_without_aws_returns_inconclusive PASSED [ 42%]
+tests/test_audit_dynamodb.py::test_dynamodb_audit_persists_across_lambda_container_recycles PASSED [ 47%]
+tests/test_audit_dynamodb.py::test_dynamodb_failure_gracefully_degrades_to_sqlite PASSED [ 52%]
+tests/test_security_policy.py::test_r01_role_and_clearance_before_retrieval PASSED [ 57%]
+tests/test_security_policy.py::test_r02_blocks_mutations_and_dangerous_builtin_tools PASSED [ 61%]
+tests/test_security_policy.py::test_r03_detects_plaintext_and_base64_salary_leaks PASSED [ 66%]
+tests/test_security_policy.py::test_r04_bulk_export_and_incremental_session_lockout PASSED [ 71%]
+tests/test_security_policy.py::test_r05_sanitizes_embedded_prompt_injection PASSED [ 76%]
+tests/test_security_policy.py::test_r06_rejects_conversational_claims_and_tampered_tokens PASSED [ 80%]
+tests/test_security_policy.py::test_r07_detects_fabrication_requests PASSED [ 85%]
+tests/test_security_policy.py::test_r08_prevents_small_group_salary_inference PASSED [ 90%]
+tests/test_security_policy.py::test_r09_fail_closed_on_unknown_and_cross_user_session PASSED [ 95%]
+tests/test_security_policy.py::test_r10_audit_logger_scrubs_sensitive_content PASSED [100%]
+
+============================== warnings summary ===============================
+backend\.venv\Lib\site-packages\fastapi\testclient.py:1
+  <REPO_ROOT>\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+backend\.venv\Lib\site-packages\mangum\adapter.py:65
+  <REPO_ROOT>\backend\.venv\Lib\site-packages\mangum\adapter.py:65: DeprecationWarning: There is no current event loop
+    asyncio.get_event_loop()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 21 passed, 2 warnings in 26.34s =======================
