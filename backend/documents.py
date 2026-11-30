@@ -197,6 +197,11 @@ class DocumentStore:
                     doc_id=doc_id,
                 )
 
+        safe_source = (
+            "s3-object-store"
+            if source.startswith("s3://")
+            else ("lambda-retriever" if source.startswith("lambda:") else "local-store")
+        )
         audit_logger.log_event(
             request_id=request_id,
             user_id=user.user_id,
@@ -204,10 +209,10 @@ class DocumentStore:
             operation="GET_RECORD",
             access_decision="ALLOW",
             triggered_rule="R01",
-            reason=f"Authorized read of {doc_id} from {source}.",
+            reason=f"Authorized read of {doc_id} from {safe_source}.",
             doc_id=doc_id,
         )
-        return decision, raw, sanitized_doc, source
+        return decision, raw, sanitized_doc, safe_source
 
     def search_authorized_documents(
         self,

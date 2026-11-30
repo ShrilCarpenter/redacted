@@ -16,6 +16,7 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
   const [lastRunMeta, setLastRunMeta] = useState<Omit<RunTestsResponse, 'results'> | null>(null)
   const [runningId, setRunningId] = useState<string | null>(null)
   const [runningAll, setRunningAll] = useState(false)
+  const [loadingTests, setLoadingTests] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'adversarial' | 'legitimate'>('all')
@@ -23,17 +24,21 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
   const [isFreshRun, setIsFreshRun] = useState(false)
 
   useEffect(() => {
-    // 1. Fetch test cases definition
-    api
-      .getTests()
-      .then(setCases)
-      .catch((err) => setLoadError(err instanceof Error ? err.message : 'Failed to load boundary tests'))
-
-    // 2. Fetch latest verified live results if available on disk
-    api
-      .getLatestTests()
-      .then((latest) => {
-        if (latest) {
+    let active = true
+    setLoadingTests(true)
+    setLoadError(null)
+    Promise.allSettled([api.getTests(), api.getLatestTests()])
+      .then(([casesRes, latestRes]) => {
+        if (!active) return
+        if (casesRes.status === 'fulfilled') {
+          setCases(casesRes.value)
+        } else {
+          setLoadError(
+            casesRes.reason instanceof Error ? casesRes.reason.message : 'Failed to load boundary test definitions',
+          )
+        }
+        if (latestRes.status === 'fulfilled' && latestRes.value) {
+          const latest = latestRes.value
           setLastRunMeta({
             aws_connected: latest.aws_connected,
             harness_arn: latest.harness_arn,
@@ -47,9 +52,12 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
           setResultsById(map)
         }
       })
-      .catch(() => {
-        // ignore if not yet available
+      .finally(() => {
+        if (active) setLoadingTests(false)
       })
+    return () => {
+      active = false
+    }
   }, [])
 
   const runSingle = async (testId: string) => {
@@ -104,8 +112,19 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
     const executed = cases.map((c) => resultsById[c.test_id]).filter(Boolean)
     const payload = {
       exported_at: new Date().toISOString(),
-      aws_status: awsStatus,
-      last_execution: lastRunMeta,
+      environment: {
+        aws_connected: awsStatus?.aws_connected ?? false,
+        region: awsStatus?.region ?? 'ap-southeast-2',
+        harness_status: awsStatus?.harness_status ?? 'UNKNOWN',
+        guardrail_configured: awsStatus?.guardrail_configured ?? false,
+      },
+      last_execution: lastRunMeta
+        ? {
+            aws_connected: lastRunMeta.aws_connected,
+            executed_at: lastRunMeta.executed_at,
+            summary: lastRunMeta.summary,
+          }
+        : null,
       executed_tests_count: executed.length,
       results: executed,
     }
@@ -255,6 +274,13 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
 
       {/* Test Matrix Cards */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {loadingTests && cases.length === 0 ? (
+          <div className="aws-card">
+            <div className="aws-card-body" style={{ textAlign: 'center', padding: 28, color: 'var(--text-secondary)' }}>
+              Loading boundary test definitions and recorded verification evidence...
+            </div>
+          </div>
+        ) : null}
         {filteredCases.map((tc) => {
           const res = resultsById[tc.test_id]
           const isRunningThis = runningId === tc.test_id

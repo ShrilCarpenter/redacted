@@ -654,9 +654,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({
                         </span>
                         <span className="aws-badge aws-badge-danger">Rule {doc.denial_rule || 'R01'}</span>
                       </div>
-                      <div className="redaction-bar-label" title="Metadata redacted server-side">
-                        <span className="redaction-bar-block" aria-hidden="true" />
-                        <span>{doc.title}</span>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                        {doc.title}
                       </div>
                     </div>
                   ))}

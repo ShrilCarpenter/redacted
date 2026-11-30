@@ -1,5 +1,12 @@
 import type { ChatResponse, ConversationTurn, UserProfile } from '../types'
 
+function sanitizeInfraStrings(text: string): string {
+  return (text || '')
+    .replace(/s3:\/\/[a-z0-9.\-]+\//gi, 's3://[redacted-bucket]/')
+    .replace(/arn:aws:[a-z0-9\-]+:[a-z0-9\-]*:\d{12}:[^\s,;"']+/gi, '[redacted-aws-arn]')
+    .replace(/\b\d{12}\b/g, '[redacted-aws-account]')
+}
+
 export type StageStatus = 'Confirmed' | 'Blocked' | 'Skipped' | 'Failed' | 'Unavailable'
 
 export interface TraceStage {
@@ -70,25 +77,23 @@ export function buildDecisionTrace(resp: ChatResponse, user: UserProfile): Trace
     evidence: `${sec.decision === 'ALLOW' ? 'Authorized' : sec.decision === 'BLOCKED' ? 'Redacted' : 'Denied'}: ${sec.reason}`,
   }
 
-  // 4. Guardrail assessment
+  // 4. Guardrail assessment (never mark Confirmed merely because guardrail/PolicyEngine is configured)
   const stage4: TraceStage = {
     step: 4,
     label: 'Guardrail Assessment',
     status: sec.guardrail_intervened
       ? 'Blocked'
-      : hasAwsInvocation
-        ? 'Confirmed'
-        : preBlocked
-          ? 'Skipped'
-          : isError
-            ? 'Failed'
-            : 'Unavailable',
+      : preBlocked
+        ? 'Skipped'
+        : isError
+          ? 'Failed'
+          : 'Unavailable',
     evidence: sec.guardrail_intervened
       ? 'Amazon Bedrock Guardrails intervened on this request.'
-      : hasAwsInvocation
-        ? `AgentCore lifecycle hooks (${sec.hook_events.length} event${sec.hook_events.length === 1 ? '' : 's'}) & Bedrock PolicyEngine active.`
-        : preBlocked
-          ? 'Model invocation skipped; request halted at deterministic pre-authorization.'
+      : preBlocked
+        ? 'Model & guardrail invocation skipped; halted at deterministic pre-authorization.'
+        : hasAwsInvocation
+          ? `Standalone Bedrock Guardrail telemetry not emitted on Responses API; AgentCore lifecycle hooks (${sec.hook_events.length} event${sec.hook_events.length === 1 ? '' : 's'}) executed.`
           : 'No AWS guardrail telemetry recorded.',
   }
 
@@ -199,14 +204,14 @@ export function buildDecisionReceipt(turn: ConversationTurn, user: UserProfile) 
     authorization_outcome: {
       decision: resp.security?.decision || 'UNKNOWN',
       refused: resp.refused,
-      reason: resp.security?.reason || 'No security reason provided.',
+      reason: sanitizeInfraStrings(resp.security?.reason || 'No security reason provided.'),
     },
     triggered_rules: resp.security?.triggered_rules || [],
     confirmed_enforcement_stages: stages.map((s) => ({
       step: s.step,
       stage: s.label,
       status: s.status,
-      evidence: s.evidence,
+      evidence: sanitizeInfraStrings(s.evidence),
     })),
     permitted_document_references: resp.citations.map((c) => ({
       doc_id: c.doc_id,
