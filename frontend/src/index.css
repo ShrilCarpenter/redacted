@@ -937,6 +937,12 @@ body,
    ========================================================================== */
 
 @media (max-width: 768px) {
+  html,
+  body,
+  #root,
+  .app-shell {
+    overflow-x: hidden;
+  }
   .aws-header {
     height: auto;
     padding: 10px 16px;
@@ -947,6 +953,7 @@ body,
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
+    width: 100%;
   }
   .aws-top-nav {
     flex-wrap: wrap;
@@ -954,9 +961,30 @@ body,
   .aws-header-right {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .aws-subbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 14px;
+    height: auto;
+  }
+  .aws-view-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
   }
   .aws-page-container {
     padding: 14px;
+  }
+  .aws-table-container {
+    overflow-x: auto;
+  }
+  .comparison-grid,
+  .aws-kpi-grid {
+    grid-template-columns: 1fr;
   }
 }
 
