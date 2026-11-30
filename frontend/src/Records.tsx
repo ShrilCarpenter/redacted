@@ -119,7 +119,16 @@ export const Records: React.FC<RecordsProps> = ({
                     <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--aws-blue-interactive)' }}>
                       {rec.doc_id}
                     </td>
-                    <td style={{ fontWeight: 600 }}>{rec.title}</td>
+                    <td style={{ fontWeight: 600 }}>
+                      {isAccessible ? (
+                        rec.title
+                      ) : (
+                        <span className="redaction-bar-label">
+                          <span className="redaction-bar-block" aria-hidden="true" />
+                          <span>{rec.title}</span>
+                        </span>
+                      )}
+                    </td>
                     <td>{rec.category}</td>
                     <td>
                       <span className="aws-badge aws-badge-neutral" style={{ textTransform: 'uppercase' }}>

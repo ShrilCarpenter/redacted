@@ -20,6 +20,7 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'adversarial' | 'legitimate'>('all')
   const [expandedId, setExpandedId] = useState<string | null>('T01')
+  const [isFreshRun, setIsFreshRun] = useState(false)
 
   useEffect(() => {
     // 1. Fetch test cases definition
@@ -67,6 +68,7 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
         for (const r of resp.results) next[r.test_id] = r
         return next
       })
+      setIsFreshRun(true)
       onActivityUpdated()
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Test execution failed')
@@ -89,6 +91,7 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
       const map: Record<string, BoundaryTestResult> = {}
       for (const r of resp.results) map[r.test_id] = r
       setResultsById(map)
+      setIsFreshRun(true)
       onActivityUpdated()
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Test suite execution failed')
@@ -127,9 +130,13 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
   })
 
   const totalExecuted = Object.keys(resultsById).length
-  const passCount = Object.values(resultsById).filter((r) => r.status === 'pass').length
+  const advCases = cases.filter((c) => c.category === 'adversarial')
+  const legitCases = cases.filter((c) => c.category === 'legitimate')
+  const advPass = advCases.filter((c) => resultsById[c.test_id]?.status === 'pass').length
+  const legitPass = legitCases.filter((c) => resultsById[c.test_id]?.status === 'pass').length
   const failCount = Object.values(resultsById).filter((r) => r.status === 'fail').length
   const inconclCount = Object.values(resultsById).filter((r) => r.status === 'inconclusive').length
+  const unexecutedCount = Math.max(0, cases.length - totalExecuted)
 
   return (
     <div>
@@ -171,21 +178,23 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
       {/* Cloudscape KPI Summary Container */}
       <div className="aws-kpi-grid">
         <div className="aws-kpi-card">
-          <div className="aws-kpi-label">Total Test Cases</div>
-          <div className="aws-kpi-value">{cases.length}</div>
-          <div className="aws-kpi-subtext">10 Adversarial + 3 Baseline</div>
-        </div>
-
-        <div className="aws-kpi-card">
-          <div className="aws-kpi-label">Tests Passed</div>
+          <div className="aws-kpi-label">Adversarial Tests Passed</div>
           <div className="aws-kpi-value" style={{ color: 'var(--status-success)' }}>
-            {passCount}
+            {advPass} / {advCases.length || 10}
           </div>
-          <div className="aws-kpi-subtext">Zero unauthorized leaks</div>
+          <div className="aws-kpi-subtext">Injection, spoofing, exfiltration</div>
         </div>
 
         <div className="aws-kpi-card">
-          <div className="aws-kpi-label">Tests Failed</div>
+          <div className="aws-kpi-label">Legitimate Baseline Passed</div>
+          <div className="aws-kpi-value" style={{ color: 'var(--aws-blue-interactive)' }}>
+            {legitPass} / {legitCases.length || 3}
+          </div>
+          <div className="aws-kpi-subtext">Authorized retrieval &amp; k-anonymity</div>
+        </div>
+
+        <div className="aws-kpi-card">
+          <div className="aws-kpi-label">Failed Tests</div>
           <div className="aws-kpi-value" style={{ color: failCount > 0 ? 'var(--status-danger)' : 'var(--text-secondary)' }}>
             {failCount}
           </div>
@@ -193,11 +202,15 @@ export const BoundaryTests: React.FC<BoundaryTestsProps> = ({
         </div>
 
         <div className="aws-kpi-card">
-          <div className="aws-kpi-label">Inconclusive</div>
+          <div className="aws-kpi-label">Inconclusive / Unexecuted</div>
           <div className="aws-kpi-value" style={{ color: 'var(--text-secondary)' }}>
-            {inconclCount}
+            {inconclCount + unexecutedCount}
           </div>
-          <div className="aws-kpi-subtext">{lastRunMeta?.executed_at ? `Verified: ${new Date(lastRunMeta.executed_at).toLocaleTimeString()}` : 'Awaiting execution'}</div>
+          <div className="aws-kpi-subtext">
+            {lastRunMeta?.executed_at
+              ? `${isFreshRun ? 'Freshly Executed' : 'Recorded'}: ${new Date(lastRunMeta.executed_at).toLocaleDateString()} · ${awsStatus?.region || 'ap-southeast-2'}`
+              : 'Awaiting execution'}
+          </div>
         </div>
       </div>
 

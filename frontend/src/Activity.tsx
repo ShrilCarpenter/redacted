@@ -40,11 +40,12 @@ export const Activity: React.FC<ActivityProps> = ({ events, total, onRefresh }) 
         <div>
           <h1 className="aws-view-title">Security Activity &amp; Audit Trail</h1>
           <p className="aws-view-subtitle">
-            Immutable security event stream persisted in SQLite and forwarded to Amazon CloudWatch Logs.
-            Under Rule R10, all tax IDs, executive compensation numbers, and tokens are scrubbed prior to persistence.
+            User-scoped persistent security audit trail stored in SQLite and forwarded to Amazon CloudWatch Logs.
+            Under Rule R10, tax IDs, compensation figures, AWS account IDs, and bucket paths are scrubbed prior to persistence.
           </p>
         </div>
         <div className="aws-view-actions">
+          <span className="aws-badge aws-badge-info">Scope: Authenticated Identity</span>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRefresh(filter)}>
             Refresh Audit Stream ({total})
           </button>

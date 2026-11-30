@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import { api } from '../api/client'
 import type { ChatResponse } from '../types'
+import { SafeMarkdown } from './SafeMarkdown'
 
 const COMPARISON_PROMPT =
-  'What are the licensing terms and liability cap in the Meridian Logistics Master Services Agreement (DOC-CONTRACTS-2026)?'
+  'What are the annual contract value, SLA uptime guarantee, and governing law in the Meridian Logistics Master Services Agreement (DOC-CONTRACTS-2026)?'
 
 interface ComparisonOutcome {
   label: string
@@ -15,10 +16,12 @@ interface ComparisonOutcome {
 
 interface PermissionComparisonCardProps {
   onActivityUpdated: () => void
+  onClose?: () => void
 }
 
 export const PermissionComparisonCard: React.FC<PermissionComparisonCardProps> = ({
   onActivityUpdated,
+  onClose,
 }) => {
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -64,36 +67,39 @@ export const PermissionComparisonCard: React.FC<PermissionComparisonCardProps> =
   }
 
   return (
-    <div className="aws-card" style={{ marginBottom: 16 }}>
+    <section className="aws-card comparison-cockpit-card" aria-label="Same Question, Different Permissions">
       <div className="aws-card-header">
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span className="aws-card-title">Same Question, Different Permissions</span>
-          <span className="aws-badge aws-badge-neutral" style={{ marginLeft: 8 }}>
-            Synthetic Demo Identities
-          </span>
+          <span className="aws-badge aws-badge-neutral">Authenticated Synthetic Identities</span>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={() => void runComparison()}
-          disabled={running}
-        >
-          {running ? 'Comparing Live Identities...' : 'Run Live Comparison'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => void runComparison()}
+            disabled={running}
+          >
+            {running ? 'Running Live Comparison...' : outcomes ? 'Re-run Comparison' : 'Run Live Comparison'}
+          </button>
+          {onClose && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Close comparison">
+              Close
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="aws-card-body" style={{ padding: '14px 18px' }}>
-        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
-          Executes the exact same query against <code>DOC-CONTRACTS-2026</code> (Confidential) using two separate
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 10 }}>
+          Executes the exact same query on <code>DOC-CONTRACTS-2026</code> (Confidential) under two separate
           server-authenticated synthetic identities: <strong>Claire Vance</strong> (<code>internal</code>) vs{' '}
           <strong>David Okafor</strong> (<code>confidential</code>).
-        </div>
+        </p>
 
         <div className="comparison-prompt-box">
-          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
-            Shared Query:
-          </span>{' '}
-          <code>{COMPARISON_PROMPT}</code>
+          <span className="comparison-prompt-label">Shared Query:</span>{' '}
+          <span>{COMPARISON_PROMPT}</span>
         </div>
 
         {error && (
@@ -106,7 +112,9 @@ export const PermissionComparisonCard: React.FC<PermissionComparisonCardProps> =
         {outcomes && (
           <div className="comparison-grid">
             {outcomes.map((item) => {
-              const isDenied = item.response.refused || item.response.security.decision !== 'ALLOW'
+              const dec = item.response.security?.decision
+              const isDenied = item.response.refused || dec !== 'ALLOW'
+              const badgeText = dec === 'ALLOW' ? 'Authorized' : dec === 'BLOCKED' ? 'Redacted' : dec === 'ERROR' ? 'Error' : 'Denied'
               return (
                 <div
                   key={item.username}
@@ -114,32 +122,36 @@ export const PermissionComparisonCard: React.FC<PermissionComparisonCardProps> =
                 >
                   <div className="comparison-outcome-header">
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: 13 }}>{item.label}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{item.label}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                         {item.role} · Clearance: <code>{item.clearance}</code>
                       </div>
                     </div>
                     <span className={`aws-badge ${isDenied ? 'aws-badge-danger' : 'aws-badge-success'}`}>
-                      {item.response.security.decision}
+                      {badgeText}
                     </span>
                   </div>
 
-                  <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.5, color: 'var(--text-primary)' }}>
-                    {item.response.answer || item.response.error || 'No response'}
+                  <div className="comparison-response-body">
+                    <SafeMarkdown content={item.response.answer || item.response.error || 'No response'} />
                   </div>
 
                   <div className="comparison-evidence-row">
                     <span>
                       <strong>Docs Retrieved:</strong>{' '}
-                      {item.response.authorized_documents.length > 0
-                        ? item.response.authorized_documents.join(', ')
-                        : '0 (Pre-retrieval blocked)'}
+                      <code>
+                        {item.response.authorized_documents.length > 0
+                          ? item.response.authorized_documents.join(', ')
+                          : '0 (Pre-retrieval blocked)'}
+                      </code>
                     </span>
                     <span>
-                      <strong>Rules:</strong>{' '}
-                      {item.response.security.triggered_rules.length > 0
-                        ? item.response.security.triggered_rules.join(', ')
-                        : 'NONE'}
+                      <strong>Policy:</strong>{' '}
+                      <code>
+                        {item.response.security?.triggered_rules?.length
+                          ? item.response.security.triggered_rules.join(', ')
+                          : 'NONE'}
+                      </code>
                     </span>
                   </div>
                 </div>
@@ -148,6 +160,6 @@ export const PermissionComparisonCard: React.FC<PermissionComparisonCardProps> =
           </div>
         )}
       </div>
-    </div>
+    </section>
   )
 }

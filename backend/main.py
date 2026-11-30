@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-import sys
-import uuid
 import json
+import sys
+import threading
+import time
+import uuid
+from collections import defaultdict, deque
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Optional
 
 _BACKEND_DIR = str(Path(__file__).resolve().parent)
 if _BACKEND_DIR not in sys.path:
@@ -152,12 +155,32 @@ def get_record(doc_id: str, request: Request, user: UserRecord = Depends(get_cur
     }
 
 
+_RATE_LOCK = threading.Lock()
+_CHAT_TIMESTAMPS: Dict[str, deque] = defaultdict(deque)
+_FULL_SUITE_LAST_RUN: Dict[str, float] = {}
+
+
+def _enforce_chat_rate_limit(user_id: str, max_requests: int = 20, window_seconds: int = 60) -> None:
+    now = time.monotonic()
+    with _RATE_LOCK:
+        q = _CHAT_TIMESTAMPS[user_id]
+        while q and now - q[0] > window_seconds:
+            q.popleft()
+        if len(q) >= max_requests:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Rate limit exceeded (20 requests/minute per synthetic identity). Please wait briefly.",
+            )
+        q.append(now)
+
+
 @app.post("/api/chat", response_model=ChatResponse)
 def workspace_chat(
     body: ChatMessageInput,
     request: Request,
     user: UserRecord = Depends(get_current_user),
 ) -> ChatResponse:
+    _enforce_chat_rate_limit(user.user_id)
     req_id = getattr(request.state, "request_id", f"req-{uuid.uuid4().hex[:12]}")
     return agentcore_service.ask_workspace(
         user=user,
@@ -190,6 +213,16 @@ def execute_boundary_tests(
     body: RunTestsRequest,
     user: UserRecord = Depends(get_current_user),
 ) -> RunTestsResponse:
+    if body.test_ids is None and settings.agentcore_harness_arn:
+        now = time.monotonic()
+        with _RATE_LOCK:
+            last = _FULL_SUITE_LAST_RUN.get(user.user_id, 0.0)
+            if now - last < 300.0:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Full 13-test live suite is rate-limited to once every 5 minutes in public demo mode. Recorded verified results are already loaded.",
+                )
+            _FULL_SUITE_LAST_RUN[user.user_id] = now
     return run_boundary_tests(user=user, test_ids=body.test_ids)
 
 
@@ -197,9 +230,9 @@ def execute_boundary_tests(
 def get_activity(
     limit: int = Query(default=150, ge=1, le=500),
     decision: Optional[str] = Query(default=None),
-    _user: UserRecord = Depends(get_current_user),
+    user: UserRecord = Depends(get_current_user),
 ) -> ActivityResponse:
-    events, total = audit_logger.list_events(limit=limit, decision=decision)
+    events, total = audit_logger.list_events(limit=limit, decision=decision, user_id=user.user_id)
     return ActivityResponse(events=events, total=total)
 
 

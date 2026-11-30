@@ -95,10 +95,10 @@ class DocumentStore:
                 summaries.append(
                     RecordSummary(
                         doc_id=meta["doc_id"],
-                        title=meta["title"],
+                        title=f"[REDACTED — {str(meta['access_level']).upper()} CLEARANCE REQUIRED]",
                         category=meta["category"],
                         access_level=meta["access_level"],
-                        owner=meta["owner"],
+                        owner="[REDACTED]",
                         last_updated=meta["last_updated"],
                         accessible=False,
                         redacted=True,

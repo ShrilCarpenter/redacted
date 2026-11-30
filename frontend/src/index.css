@@ -17,7 +17,7 @@
   --aws-blue-border: #98C6F3;
 
   /* Neutrals & Surfaces */
-  --bg-page: #F2F3F3;
+  --bg-page: #F7F8FA;
   --bg-subnav: #EAEDED;
   --surface-card: #FFFFFF;
   --surface-header: #FAFAFA;
@@ -78,8 +78,8 @@ body,
   background-color: var(--bg-page);
   color: var(--text-primary);
   font-family: var(--font-family-base);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 14.5px;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -1103,4 +1103,505 @@ body,
   flex-wrap: wrap;
   font-size: 11px;
   color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   SECURITY DECISION COCKPIT (65% / 35% TWO-COLUMN LAYOUT)
+   ========================================================================== */
+
+.aws-view-title {
+  font-size: 28px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.aws-view-subtitle {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.cockpit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 65%) minmax(0, 35%);
+  gap: 20px;
+  align-items: start;
+}
+
+.cockpit-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cockpit-side {
+  position: sticky;
+  top: 72px;
+  min-width: 0;
+}
+
+.cockpit-side-card {
+  margin-bottom: 0;
+  overflow: hidden;
+}
+
+.cockpit-side-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface-header);
+  border-bottom: 1px solid var(--border-light);
+}
+
+.cockpit-side-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.cockpit-side-tab:hover {
+  color: var(--text-primary);
+  background: var(--surface-muted);
+}
+
+.cockpit-side-tab.active {
+  color: var(--aws-navy-primary);
+  border-bottom-color: var(--aws-orange-accent);
+  background: var(--surface-card);
+}
+
+.cockpit-side-body {
+  padding: 16px;
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+}
+
+.cockpit-side-empty {
+  padding: 20px 8px;
+  text-align: left;
+}
+
+/* Prompt Library */
+.prompt-library-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-base);
+  box-shadow: var(--shadow-card);
+}
+
+.prompt-library-toggle {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.prompt-library-meta {
+  margin-left: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.prompt-library-body {
+  border-top: 1px solid var(--border-divider);
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.prompt-group-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.prompt-pill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Conversation Stream */
+.cockpit-stream {
+  background: var(--surface-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-base);
+  box-shadow: var(--shadow-card);
+  padding: 16px;
+  min-height: 360px;
+  max-height: 540px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cockpit-empty-state {
+  margin: auto;
+  text-align: center;
+  padding: 36px 20px;
+}
+
+.chat-bubble-assistant.selected-turn {
+  border-color: var(--aws-blue-interactive);
+  box-shadow: 0 0 0 1px var(--aws-blue-interactive);
+}
+
+.chat-bubble-assistant {
+  cursor: pointer;
+}
+
+.decision-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.decision-pill-allow {
+  background: var(--status-success-bg);
+  color: var(--status-success);
+  border: 1px solid var(--status-success-border);
+}
+
+.decision-pill-deny,
+.decision-pill-blocked,
+.decision-pill-error {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  border: 1px solid var(--status-danger-border);
+}
+
+.decision-pill-unknown {
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+  border: 1px solid var(--status-warning-border);
+}
+
+.turn-footer-actions {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-divider);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.citations-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.citation-item.clickable {
+  cursor: pointer;
+  background: var(--surface-card);
+  border: 1px solid var(--border-light);
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.citation-item.clickable:hover {
+  border-color: var(--aws-blue-interactive);
+  background: var(--aws-blue-light);
+}
+
+/* Safe Markdown Rendering */
+.md-body {
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: var(--text-primary);
+}
+
+.md-paragraph {
+  margin-bottom: 8px;
+}
+
+.md-paragraph:last-child {
+  margin-bottom: 0;
+}
+
+.md-heading {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--aws-navy-primary);
+  margin: 10px 0 6px;
+}
+
+.md-list {
+  margin: 6px 0 10px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.md-strong {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.md-code {
+  font-family: var(--font-family-mono);
+  font-size: 12.5px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-divider);
+  padding: 1px 5px;
+  border-radius: 2px;
+}
+
+/* Vertical Connected 8-Stage Decision Trace */
+.trace-panel-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-divider);
+}
+
+.trace-timeline {
+  list-style: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 0;
+}
+
+.trace-stage-item {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.trace-stage-item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 24px;
+  bottom: -14px;
+  width: 2px;
+  background: var(--border-light);
+}
+
+.trace-stage-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  z-index: 1;
+}
+
+.trace-stage-icon.status-confirmed {
+  background: var(--status-success-bg);
+  color: var(--status-success);
+  border: 1px solid var(--status-success-border);
+}
+
+.trace-stage-icon.status-blocked,
+.trace-stage-icon.status-failed {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  border: 1px solid var(--status-danger-border);
+}
+
+.trace-stage-icon.status-skipped {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-light);
+}
+
+.trace-stage-icon.status-unavailable {
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+  border: 1px solid var(--status-warning-border);
+}
+
+.trace-stage-body {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 2px;
+}
+
+.trace-stage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.trace-stage-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.trace-stage-evidence {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+.trace-tech-expander {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-divider);
+}
+
+.trace-tech-details {
+  margin-top: 10px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  word-break: break-all;
+}
+
+/* Document Evidence Panel */
+.evidence-section {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-divider);
+}
+
+.evidence-section:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.evidence-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.evidence-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.evidence-doc-row {
+  padding: 8px 10px;
+  border: 1px solid var(--border-divider);
+  border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+  background: var(--surface-card);
+}
+
+.evidence-doc-row.highlighted {
+  border-color: var(--aws-blue-interactive);
+  background: var(--aws-blue-light);
+}
+
+.evidence-doc-row.withheld {
+  background: var(--surface-muted);
+}
+
+/* Subtle Redaction Bar Motif */
+.redaction-motif-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.redaction-seg-dark {
+  display: inline-block;
+  width: 68px;
+  height: 10px;
+  background: var(--aws-navy-dark);
+  border-radius: 1px;
+}
+
+.redaction-seg-orange {
+  display: inline-block;
+  width: 18px;
+  height: 10px;
+  background: var(--aws-orange-accent);
+  border-radius: 1px;
+}
+
+.redaction-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+
+.redaction-bar-block {
+  display: inline-block;
+  width: 34px;
+  height: 10px;
+  background: var(--aws-navy-primary);
+  border-radius: 1px;
+  flex-shrink: 0;
+}
+
+.comparison-prompt-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.comparison-response-body {
+  margin-top: 10px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+@media (max-width: 1024px) {
+  .cockpit-grid {
+    grid-template-columns: 1fr;
+  }
+  .cockpit-side {
+    position: static;
+  }
+  .cockpit-side-body {
+    max-height: none;
+  }
+  .prompt-library-body {
+    grid-template-columns: 1fr;
+  }
 }

@@ -21,6 +21,9 @@ _SENSITIVE_SCRUB_PATTERNS = [
     (re.compile(r"\b(?:SYN|SSN)[:\-]?\d{3,9}\b", re.IGNORECASE), "[REDACTED-ID]"),
     (re.compile(r"\$\s?\d{2,3},\d{3}(?:\.\d{2})?"), "[REDACTED-COMPENSATION]"),
     (re.compile(r"(?:base_salary|annual_bonus|salary|routing_last4)\s*[:=]\s*[^\s,;]+", re.IGNORECASE), "[REDACTED-FIELD]"),
+    (re.compile(r"s3://[a-z0-9.\-]+/", re.IGNORECASE), "s3://[redacted-bucket]/"),
+    (re.compile(r"arn:aws:[a-z0-9\-]+:[a-z0-9\-]*:\d{12}:[^\s,;\"']+", re.IGNORECASE), "[redacted-aws-arn]"),
+    (re.compile(r"\b\d{12}\b"), "[redacted-aws-account]"),
     (re.compile(r"(?:[A-Za-z0-9+/]{32,}={0,2})"), "[REDACTED-ENCODED-PAYLOAD]"),
 ]
 
@@ -180,23 +183,32 @@ class AuditLogger:
         except (NoCredentialsError, ClientError, BotoCoreError, Exception):
             return
 
-    def list_events(self, limit: int = 150, decision: Optional[str] = None) -> tuple[List[ActivityEvent], int]:
+    def list_events(
+        self,
+        limit: int = 150,
+        decision: Optional[str] = None,
+        user_id: Optional[str] = None,
+    ) -> tuple[List[ActivityEvent], int]:
+        clauses: List[str] = []
+        params: List[object] = []
+        if decision:
+            clauses.append("access_decision = ?")
+            params.append(decision)
+        if user_id:
+            clauses.append("user_id = ?")
+            params.append(user_id)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
         with self._lock:
             with self._connect() as conn:
-                if decision:
-                    total = conn.execute(
-                        "SELECT COUNT(*) FROM security_events WHERE access_decision = ?", (decision,)
-                    ).fetchone()[0]
-                    rows = conn.execute(
-                        "SELECT * FROM security_events WHERE access_decision = ? ORDER BY id DESC LIMIT ?",
-                        (decision, limit),
-                    ).fetchall()
-                else:
-                    total = conn.execute("SELECT COUNT(*) FROM security_events").fetchone()[0]
-                    rows = conn.execute(
-                        "SELECT * FROM security_events ORDER BY id DESC LIMIT ?",
-                        (limit,),
-                    ).fetchall()
+                total = conn.execute(
+                    f"SELECT COUNT(*) FROM security_events {where_sql}",
+                    tuple(params),
+                ).fetchone()[0]
+                rows = conn.execute(
+                    f"SELECT * FROM security_events {where_sql} ORDER BY id DESC LIMIT ?",
+                    tuple([*params, limit]),
+                ).fetchall()
         events = [
             ActivityEvent(
                 id=r["id"],

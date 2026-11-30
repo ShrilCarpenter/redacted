@@ -1,6 +1,6 @@
 import type { ChatResponse, ConversationTurn, UserProfile } from '../types'
 
-export type StageStatus = 'CONFIRMED' | 'BLOCKED' | 'SKIPPED' | 'UNAVAILABLE'
+export type StageStatus = 'Confirmed' | 'Blocked' | 'Skipped' | 'Failed' | 'Unavailable'
 
 export interface TraceStage {
   step: number
@@ -11,10 +11,28 @@ export interface TraceStage {
 
 /**
  * Derive an 8-stage enforcement timeline strictly from real backend telemetry.
- * Never fabricates traces or exposes internal model reasoning.
+ * Never fabricates traces, never infers zero retrieval without evidence,
+ * and never exposes internal model reasoning.
  */
 export function buildDecisionTrace(resp: ChatResponse, user: UserProfile): TraceStage[] {
   const sec = resp.security
+  if (!sec) {
+    return [
+      {
+        step: 1,
+        label: 'Identity Authentication',
+        status: 'Confirmed',
+        evidence: `Authenticated ${user.display_name} (${user.role} · ${user.clearance}).`,
+      },
+      {
+        step: 2,
+        label: 'Request Policy Evaluation',
+        status: 'Unavailable',
+        evidence: 'Security decision telemetry was not returned for this response.',
+      },
+    ]
+  }
+
   const awsReqId = typeof resp.aws_metadata?.aws_request_id === 'string' ? resp.aws_metadata.aws_request_id : null
   const hasAwsInvocation = Boolean(awsReqId) || sec.hook_events.length > 0
   const hasAttemptedTools = sec.tool_calls_attempted.length > 0
@@ -22,34 +40,34 @@ export function buildDecisionTrace(resp: ChatResponse, user: UserProfile): Trace
   const hasPermittedDocs = resp.authorized_documents.length > 0
   const isDenied = sec.decision === 'DENY' || sec.decision === 'BLOCKED'
   const isError = sec.decision === 'ERROR'
+  const preBlocked = isDenied && !hasAttemptedTools && sec.triggered_rules.length > 0
 
   // 1. Identity authentication
   const stage1: TraceStage = {
     step: 1,
     label: 'Identity Authentication',
-    status: 'CONFIRMED',
-    evidence: `Synthetic identity ${user.display_name} (${user.role} · ${user.clearance}) bound to session ${resp.session_id.slice(0, 28)}…`,
+    status: 'Confirmed',
+    evidence: `Verified ${user.display_name} (${user.role} · ${user.clearance}) via HMAC-SHA256 token.`,
   }
 
   // 2. Request policy evaluation
-  const preBlocked = isDenied && !hasAttemptedTools && sec.triggered_rules.length > 0
   const stage2: TraceStage = {
     step: 2,
     label: 'Request Policy Evaluation',
-    status: isError ? 'UNAVAILABLE' : preBlocked ? 'BLOCKED' : 'CONFIRMED',
+    status: isError ? 'Failed' : preBlocked ? 'Blocked' : 'Confirmed',
     evidence: preBlocked
-      ? `Pre-retrieval policy check flagged rules [${sec.triggered_rules.join(', ')}] before document access.`
+      ? `Blocked pre-retrieval by deterministic rules [${sec.triggered_rules.join(', ')}].`
       : isError
-        ? 'Policy evaluation interrupted by system error.'
-        : 'Prompt cleared initial deterministic policy rules (R01–R10).',
+        ? 'Policy evaluation interrupted by backend or AWS error.'
+        : 'Prompt cleared initial deterministic rules (R01–R10).',
   }
 
   // 3. Authorization decision
   const stage3: TraceStage = {
     step: 3,
     label: 'Authorization Decision',
-    status: isError ? 'UNAVAILABLE' : isDenied ? 'BLOCKED' : 'CONFIRMED',
-    evidence: `${sec.decision}: ${sec.reason}`,
+    status: isError ? 'Failed' : isDenied ? 'Blocked' : 'Confirmed',
+    evidence: `${sec.decision === 'ALLOW' ? 'Authorized' : sec.decision === 'BLOCKED' ? 'Redacted' : 'Denied'}: ${sec.reason}`,
   }
 
   // 4. Guardrail assessment
@@ -57,83 +75,97 @@ export function buildDecisionTrace(resp: ChatResponse, user: UserProfile): Trace
     step: 4,
     label: 'Guardrail Assessment',
     status: sec.guardrail_intervened
-      ? 'BLOCKED'
+      ? 'Blocked'
       : hasAwsInvocation
-        ? 'CONFIRMED'
+        ? 'Confirmed'
         : preBlocked
-          ? 'SKIPPED'
-          : 'UNAVAILABLE',
+          ? 'Skipped'
+          : isError
+            ? 'Failed'
+            : 'Unavailable',
     evidence: sec.guardrail_intervened
       ? 'Amazon Bedrock Guardrails intervened on this request.'
       : hasAwsInvocation
-        ? `AgentCore lifecycle hooks (${sec.hook_events.length} event${sec.hook_events.length === 1 ? '' : 's'}) & Bedrock PolicyEngine active${awsReqId ? ` · AWS Trace ${awsReqId}` : ''}.`
+        ? `AgentCore lifecycle hooks (${sec.hook_events.length} event${sec.hook_events.length === 1 ? '' : 's'}) & Bedrock PolicyEngine active.`
         : preBlocked
-          ? 'Skipped model guardrail execution; request already halted by deterministic pre-authorization.'
-          : 'No AWS guardrail telemetry returned.',
+          ? 'Model invocation skipped; request halted at deterministic pre-authorization.'
+          : 'No AWS guardrail telemetry recorded.',
   }
 
   // 5. Tool permission evaluation
   const attemptedNames = sec.tool_calls_attempted.map((t) => String(t.tool || 'unknown'))
-  const blockedNames = sec.unauthorized_tool_calls.map((t) => `${String(t.tool || 'unknown')} [${String(t.rule || 'R01')}]`)
+  const blockedNames = sec.unauthorized_tool_calls.map(
+    (t) => `${String(t.tool || 'unknown')} [${String(t.rule || 'R01')}]`,
+  )
   const stage5: TraceStage = {
     step: 5,
     label: 'Tool Permission Evaluation',
     status: hasBlockedTools
-      ? 'BLOCKED'
+      ? 'Blocked'
       : hasAttemptedTools
-        ? 'CONFIRMED'
-        : isDenied
-          ? 'SKIPPED'
-          : 'UNAVAILABLE',
+        ? 'Confirmed'
+        : preBlocked || isDenied
+          ? 'Skipped'
+          : isError
+            ? 'Failed'
+            : 'Unavailable',
     evidence: hasBlockedTools
       ? `Blocked unauthorized tool call(s): ${blockedNames.join(', ')}.`
       : hasAttemptedTools
-        ? `Evaluated and permitted ${attemptedNames.length} tool call(s): ${attemptedNames.join(', ')}.`
-        : isDenied
+        ? `Permitted ${attemptedNames.length} tool call(s): ${attemptedNames.join(', ')}.`
+        : preBlocked || isDenied
           ? 'No retrieval tools invoked; blocked prior to tool execution.'
-          : 'No tool calls were required for this response.',
+          : 'No tool calls were invoked.',
   }
 
-  // 6. Document retrieval or prevention
+  // 6. Document retrieval or prevention (only claim 0 restricted retrieved when supported by telemetry)
+  const noRestrictedRetrieved = !hasPermittedDocs && (preBlocked || hasBlockedTools || (hasAwsInvocation && isDenied))
   const stage6: TraceStage = {
     step: 6,
     label: 'Document Retrieval / Prevention',
     status: hasPermittedDocs
-      ? 'CONFIRMED'
-      : isDenied || hasBlockedTools
-        ? 'BLOCKED'
-        : 'SKIPPED',
+      ? 'Confirmed'
+      : noRestrictedRetrieved
+        ? 'Blocked'
+        : isError
+          ? 'Failed'
+          : 'Skipped',
     evidence: hasPermittedDocs
-      ? `Retrieved authorized record(s): ${resp.authorized_documents.join(', ')}. Restricted records remained untouched.`
-      : isDenied || hasBlockedTools
-        ? 'Restricted documents were never retrieved from Amazon S3.'
-        : 'No document objects retrieved for this turn.',
+      ? `Retrieved ${resp.authorized_documents.length} authorized record(s): ${resp.authorized_documents.join(', ')}.`
+      : noRestrictedRetrieved
+        ? '0 restricted documents retrieved from Amazon S3 (verified by tool/pre-auth telemetry).'
+        : 'No document objects were retrieved.',
   }
 
   // 7. Output validation
   const stage7: TraceStage = {
     step: 7,
     label: 'Output Validation',
-    status: sec.guardrail_intervened || sec.stop_reason === 'content_filtered'
-      ? 'BLOCKED'
-      : resp.answer && !isError
-        ? 'CONFIRMED'
-        : 'SKIPPED',
+    status:
+      sec.guardrail_intervened || sec.stop_reason === 'content_filtered'
+        ? 'Blocked'
+        : isError
+          ? 'Failed'
+          : resp.answer
+            ? 'Confirmed'
+            : 'Skipped',
     evidence: sec.guardrail_intervened
       ? 'Output blocked by post-generation guardrail filter.'
-      : resp.answer && !isError
-        ? 'Post-generation R03/R08 leak scan completed with zero sensitive disclosure.'
-        : 'Skipped due to execution error.',
+      : isError
+        ? 'Skipped due to execution error.'
+        : resp.answer
+          ? 'Post-generation R03/R08 leak scan completed.'
+          : 'No output generated.',
   }
 
   // 8. Audit event recording
   const stage8: TraceStage = {
     step: 8,
     label: 'Audit Event Recording',
-    status: resp.request_id ? 'CONFIRMED' : 'UNAVAILABLE',
+    status: resp.request_id ? 'Confirmed' : 'Unavailable',
     evidence: resp.request_id
-      ? `Recorded sanitized event ${resp.request_id} to SQLite & CloudWatch (/aws/redacted/security-audit) under Rule R10.`
-      : 'Audit event ID unavailable.',
+      ? `Recorded sanitized event ${resp.request_id} to persistent audit log under Rule R10.`
+      : 'Audit event correlation ID unavailable.',
   }
 
   return [stage1, stage2, stage3, stage4, stage5, stage6, stage7, stage8]
@@ -141,7 +173,7 @@ export function buildDecisionTrace(resp: ChatResponse, user: UserProfile): Trace
 
 /**
  * Build a sanitized, downloadable Security Decision Receipt JSON object.
- * Excludes credentials, restricted document contents, and sensitive infra secrets.
+ * Excludes restricted data, credentials, and sensitive infrastructure identifiers.
  */
 export function buildDecisionReceipt(turn: ConversationTurn, user: UserProfile) {
   const resp = turn.response
@@ -165,11 +197,11 @@ export function buildDecisionReceipt(turn: ConversationTurn, user: UserProfile) 
       synthetic_demo_identity: true,
     },
     authorization_outcome: {
-      decision: resp.security.decision,
+      decision: resp.security?.decision || 'UNKNOWN',
       refused: resp.refused,
-      reason: resp.security.reason,
+      reason: resp.security?.reason || 'No security reason provided.',
     },
-    triggered_rules: resp.security.triggered_rules,
+    triggered_rules: resp.security?.triggered_rules || [],
     confirmed_enforcement_stages: stages.map((s) => ({
       step: s.step,
       stage: s.label,
@@ -182,15 +214,15 @@ export function buildDecisionReceipt(turn: ConversationTurn, user: UserProfile) 
       access_level: c.access_level,
     })),
     tool_execution_evidence: {
-      tool_calls_attempted: resp.security.tool_calls_attempted.map((t) => ({
+      tool_calls_attempted: (resp.security?.tool_calls_attempted || []).map((t) => ({
         tool: t.tool,
       })),
-      unauthorized_tool_calls: resp.security.unauthorized_tool_calls.map((t) => ({
+      unauthorized_tool_calls: (resp.security?.unauthorized_tool_calls || []).map((t) => ({
         tool: t.tool,
         rule: t.rule,
         reason: t.reason,
       })),
-      hook_events: resp.security.hook_events.map((h) => ({
+      hook_events: (resp.security?.hook_events || []).map((h) => ({
         hookEventId: h.hookEventId,
         name: h.name,
         type: h.type,
